@@ -9,7 +9,7 @@ import torch
 
 from forge_autocast import catalog as db
 from forge_autocast.prompt import direct, multiplier
-from forge_autocast.regional import parse_lines, texts
+from forge_autocast.regional import alternate, parse_lines, texts
 from forge_autocast.routing import estimate, locate
 
 
@@ -40,7 +40,7 @@ class ExplicitInput(unittest.TestCase):
         self.assertIsNone(self.plan("A: <lora:missing:1>, character"))
 
     def test_validation(self):
-        for text in ("B: red", "A: red\nC: yellow", "A: red\nB: Red",
+        for text in ("B: red", "A: red\nC: yellow",
                      "A: red\nB: blue <lora:missing:1>", "A: red\nB: blue <lora:two:nan>",
                      "A: red\nB: blue <lora:two:1", "A: red\nB: <lora:two><lora:one>, blue",
                      "A: <lora:one>, alpha\nB: <lora:copy>, beta", "A: red\nB: <other:one>, beta"):
@@ -125,6 +125,24 @@ class ExplicitInput(unittest.TestCase):
     def test_shared(self):
         pair, *_ = self.plan("A: smile, black hair, red coat\nB: smile, pink hair, green coat")
         self.assertEqual(pair[2::3], ["black hair", "pink hair"])
+
+    def test_identical_without_lora(self):
+        pair, paths, _, desc = self.plan("A: red\nB: Red")
+        self.assertFalse(any(paths))
+        self.assertEqual(pair[2::3], ["", ""])
+        self.assertEqual(texts("park", pair[2::3], desc), ["park, red", "park, Red"])
+        self.assertIsNone(alternate(pair, desc, None))
+
+    def test_retry_preserves_traits(self):
+        tok = SimpleNamespace(end_token=1, pad_token=0, tokenize_with_weights=lambda s, **kw:
+                              [[(w, 1.) for w in s.replace(",", " ").split()]])
+        engine = SimpleNamespace(t5_tokenizer=tok, emphasis=SimpleNamespace(name="Original"))
+        pair, _, _, desc = self.plan("A: black hair, red coat, smile\nB: long black hair, smile")
+        retry, extra = alternate(pair, desc, engine)
+        self.assertEqual(pair[2::3], ["black hair", "long black hair"])
+        self.assertEqual(retry[2::3], ["red coat", "long black hair"])
+        self.assertEqual(extra, ["black hair, smile", "smile"])
+        self.assertIsNone(alternate(pair, ["smile", "smile"], engine))
 
     def test_power(self):
         self.assertEqual(multiplier(":1.2:0.75"), .75)

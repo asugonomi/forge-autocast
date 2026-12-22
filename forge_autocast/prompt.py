@@ -101,8 +101,6 @@ def direct(lines, registry=None, *, placed=False):
     for i, ((name, power), parts) in enumerate(zip(networks_info, fields)):
         others = {tag.casefold() for j, group in enumerate(fields) if j != i for tag in group}
         word = next((tag for tag in parts if tag.casefold() not in others), "")
-        if not word and not any(paths):
-            raise ValueError(tr(f"{chr(65+i)} に他の人物と異なる識別語か特徴を指定してください", f"Give {chr(65+i)} a distinct name or trait."))
         pair.extend((name, power, word))
         descriptions.append(", ".join(tag for tag in parts if tag.casefold() != word.casefold()))
     return pair, paths, ids, descriptions

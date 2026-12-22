@@ -120,8 +120,6 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
     pair = cfg["pair"]
     words = pair[2::3]
     engine = p.sd_model.text_processing_engine_qwen
-    def positions(text):
-        return locate(engine.t5_tokenizer, scheduled(text, steps), words, engine.emphasis.name)
     prompt = before
     if any(cfg["paths"]) and db.strip_selected(prompt, cfg["paths"], cfg["ids"], warn) != prompt:
         raise ValueError(tr("他の拡張が選択済みLoRAを再追加しました", "Another extension added a selected LoRA back to the main prompt."))
@@ -131,21 +129,37 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
                         or (counts and sum(map(int, counts)) != people)):
         warn(tr(f"人物は{people}人です。人数指定を確認してください", f"Check the person count in your main prompt. AutoCast has {people} people."))
     try:
-        return token_prompt(cfg, prompt, words, positions, engine, steps)
+        return token_prompt(cfg, before, engine, steps)
     except Unroutable:
-        if not any(cfg["paths"]) or cfg["descriptions"] is None:
+        if cfg["descriptions"] is None and not cfg["options"][-1]:
             raise
-        # No synthetic trigger or file name enters either conditioning stream.
-        regions = regional.texts(before, words, cfg["descriptions"])
-        cfg.update(spatial=True, hits=[], local_hits=[], prompt=before,
-                   regions=[scheduled(text, steps) for text in regions])
-        if not cfg.get("hires"):
-            print(tr("[AutoCast] 固有の識別語がないため位置と入力順で分離します", "[AutoCast] No distinct tokens. Using placement and field order."))
-            p.extra_generation_params["AutoCast Routing"] = "spatial"
-        return [before]
+
+    descriptions = cfg["descriptions"]
+    candidate = regional.alternate(pair, descriptions, engine) if descriptions else None
+    if candidate:
+        # Validate again with the scheduled common prompt before committing changes.
+        retry = dict(cfg, pair=candidate[0], descriptions=candidate[1])
+        try:
+            result = token_prompt(retry, before, engine, steps)
+        except Unroutable:
+            pass
+        else:
+            cfg.update(retry)
+            return result
+
+    regions = regional.texts(before, words, descriptions) if descriptions else []
+    cfg.update(spatial=True, hits=[], local_hits=[], prompt=before,
+               regions=[scheduled(text, steps) for text in regions])
+    if not cfg.get("hires"):
+        print(tr("[AutoCast] 固有の識別語がないため位置と入力順で分離します", "[AutoCast] No distinct tokens. Using placement and field order."))
+        p.extra_generation_params["AutoCast Routing"] = "spatial"
+    return [before]
 
 
-def token_prompt(cfg, before, words, positions, engine, steps):
+def token_prompt(cfg, before, engine, steps):
+    words = cfg["pair"][2::3]
+    def positions(text):
+        return locate(engine.t5_tokenizer, scheduled(text, steps), words, engine.emphasis.name)
     prompt = before
     added = []
     for word, hit in zip(words, positions(prompt)):

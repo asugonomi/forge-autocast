@@ -42,6 +42,38 @@ def texts(common, words, descriptions):
     return [", ".join(filter(None, (common, word, desc))) for word, desc in zip(words, descriptions)]
 
 
+def alternate(pair, descriptions, encoder):
+    """On collision prefer tags with an active token exclusive to one field."""
+    words = pair[2::3]
+    if not all(words):
+        return None
+    tokenizer = encoder.t5_tokenizer
+    emphasis = encoder.emphasis.name
+
+    def active(text):
+        seq = tokenizer.tokenize_with_weights(text, disable_weights=emphasis == "None")[0]
+        return {v for v, weight, *_ in seq if v not in (tokenizer.end_token, tokenizer.pad_token)
+                and (emphasis == "Ignore" or weight > 0)}
+
+    rows = [active(line) for line in texts("", words, descriptions)]
+    replacement = list(pair)
+    remaining = []
+    for i, (word, desc) in enumerate(zip(words, descriptions)):
+        exclusive = rows[i].difference(*rows[:i], *rows[i+1:])
+        if not exclusive:
+            return None
+        tags = [word, *filter(None, map(str.strip, desc.split(",")))]
+        for j, tag in enumerate(tags):
+            if active(tag) & exclusive:
+                replacement[3*i+2] = tags.pop(j)
+                remaining.append(", ".join(tags))
+                break
+        else:
+            return None
+    if replacement != pair:
+        return replacement, remaining
+
+
 def prepare_regions(cfg, common, encoder, schedule):
     words = cfg["pair"][2::3]
     regions = texts(common, words, cfg["descriptions"])
