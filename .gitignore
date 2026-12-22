@@ -1,0 +1,10 @@
+local/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.safetensors
+*.gguf
+*.png
+*.jpg
+*.log
+.env

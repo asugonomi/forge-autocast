@@ -1,0 +1,96 @@
+# Forge AutoCast
+
+[English](#quick-start) · [日本語の使い方](README.ja.md) · [License](LICENSE)
+
+Give each person their own prompt and optional LoRA in Forge Neo's **txt2img**. Keep the scene in the main prompt, then let AutoCast estimate where each person is or drag markers to guide placement.
+
+**Forge Neo only.** Supports 28- and 40-block Anima models. There are no plans to support reForge.
+
+**Forge Neo専用**の人物別プロンプト拡張です。人物ごとにタグやLoRAを指定でき、配置図でおおよその位置も指定できます。現在はAnima系に対応しています。reForgeへの対応予定はありません。[日本語で導入・操作方法を読む](README.ja.md)
+
+## Quick start
+
+1. [Install the extension](#installation) and load an Anima model in **txt2img**.
+2. Open **Forge AutoCast** between the positive and negative prompts and check **Enable** (有効).
+3. Try the example below with batch size 1, batch count 1, no refiner and no reference image. Leave placement off for the first run.
+
+| Field | Example |
+| --- | --- |
+| Main positive prompt | `2girls, adult, upper body, group photo, garden, daylight` |
+| A | `long black hair, round glasses, red coat` |
+| B | `short blonde hair, blue jacket, white beret` |
+
+The negative prompt is shared. You can use tags alone, replace A with `<lora:character_a:0.9>, red coat`, or give both people different LoRAs. Replace example names with registered names. Keep global style LoRAs in the main prompt.
+
+## Installation
+
+Stop Forge Neo. From its root directory, run
+
+```sh
+git clone https://github.com/asugonomi/forge-autocast.git extensions/forge-autocast
+```
+
+Alternatively, extract the [source ZIP](https://github.com/asugonomi/forge-autocast/archive/refs/heads/main.zip), rename the extracted directory to `forge-autocast`, and move it into `extensions`. Check that `extensions/forge-autocast/metadata.ini` exists. Restart Forge Neo. The extension uses the host's Python packages. Models and LoRAs are supplied separately.
+
+**Language** — Open **Settings → Forge AutoCast → Language / 言語**. Choose **English** or **日本語** (default), then **Apply settings → Reload UI**. This changes AutoCast independently of the host language.
+
+**Update** — Stop Forge Neo and run `git -C extensions/forge-autocast pull --ff-only` for a Git install. For ZIP installs or migration from `sd-forge-anima-autocast`, move the old directory outside `extensions` first. Keep only one copy enabled. Preserve `local/settings.json` if you use saved identifiers.
+
+**Remove** — Stop Forge Neo, move the extension directory out of `extensions`, and start Forge Neo again. To roll back, put the previous directory back in its place.
+
+## People, LoRAs and placement
+
+- **Add person** adds another field. Removing a field moves subsequent prompts and markers together. You can undo the last removal. Update the person count in the main prompt yourself.
+- Paste multiple lines prefixed with `A:`, `B:`, etc. into an empty field to fill several entries. A single field does not need a prefix. Keep each entry within 600 characters.
+- Use up to one distinct standard Anima LoRA per field, with a fixed strength. Click a LoRA card with the field focused or type the tag. If a regional LoRA is repeated in the main prompt, AutoCast removes the duplicate. It does not automatically classify main-prompt LoRAs.
+- When a tag is entered alone, AutoCast checks local identifiers and metadata. If it cannot distinguish entries by their tokens, it uses the chosen positions and assigns remaining slots from left to right. LoRAs trained with a specific trigger may still need that word for a good likeness.
+- **Set positions** opens a square placement area. Drag each marker near a face or object. Positions scale to the canvas aspect ratio. Dotted markers mean automatic placement. Drag one assigned marker over another to swap them. Use arrow keys for 1% steps, Shift + arrows for 10%, Enter to set, Delete to clear, and Esc to cancel a drag.
+- Pick **Object** after positioning a prop. It will be excluded from the person count and face correction. With placement off, fewer than two entries use the main prompt alone.
+
+## Hires.fix and faces
+
+Use the same checkpoint and additional modules for both passes. To upscale later, select the original in the txt2img gallery and run Hires.fix with the same individual prompts and positions. The last 32 original AutoCast layouts are held in memory and matched by image pixels and entry settings. They expire on restart. Re-encoding as JPEG can prevent a match.
+
+**Use individual prompts in ADetailer** is on by default. Enable a face detector separately in ADetailer. Each confidently matched face gets the main prompt plus its own tags and LoRA. Unclear matches retain ADetailer's original prompt. To correct faces only during upscaling, check **Apply only on hires.fix** in ADetailer. Turning off the AutoCast integration leaves standard ADetailer processing enabled.
+
+**Regenerate using face positions** runs a second generation for two to four people when faces can be matched. It requires an existing Ultralytics installation and the verified detector at `models/adetailer/segm/99coins_anime_girl_face_m_seg.pt`. AutoCast does not download it.
+
+## Limits and troubleshooting
+
+- For mixed outfits, remove individual clothing tags from the main prompt, give each person distinct features, and move markers closer to the faces. Try **Advanced → Refine regions during sampling**. Overlap, similar traits and the seed can affect separation.
+- Use a single still image. Scheduled prompt changes, AND, BREAK, partial LoRAs and extensions that override the same attention operations can cause errors. Test with other attention modifications disabled.
+- **Record mask** saves the latest mask locally. Debug data may contain prompts. PNG generation metadata can include individual prompts and LoRA names. Review it before sharing images.
+- **PNG Info → txt2img** restores the recorded settings when the original metadata is intact. For the Forge API, use `alwayson_scripts["Forge AutoCast"]`. The language setting never changes the API keys.
+
+<details>
+<summary>Example txt2img API payload</summary>
+
+```json
+{
+  "prompt": "2girls, adult, group photo, garden, daylight",
+  "width": 1024,
+  "height": 1024,
+  "steps": 30,
+  "cfg_scale": 4,
+  "alwayson_scripts": {
+    "Forge AutoCast": {
+      "args": [
+        true, "", 1, "", "", 1, "",
+        false, 2, 2, false, false, "人物別入力", false,
+        "A: long black hair, red coat\nB: blonde hair, blue jacket",
+        false, false, false, false, "{}"
+      ]
+    }
+  }
+}
+```
+
+Keep the stable mode string at index 12. Index 14 carries the individual prompts. Indices 15–18 toggle face-guided regeneration, refinement, ADetailer integration and placement. Index 19 is a JSON string such as `{"A":[1.5,3],"B":[4.5,3]}`. Coordinates use `0.5 + 5 × fraction` from the left and top. Append `"item"` as the third value for an object.
+
+</details>
+
+## Credits and license
+
+This independent implementation draws on the [FreeFuse paper](https://arxiv.org/abs/2510.23515). It is unaffiliated with the authors and Forge Neo. See [design and dependencies](PROVENANCE.md) and [test coverage](VALIDATION.md).
+
+Forge AutoCast is free software under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (SPDX `AGPL-3.0-or-later`). It is distributed without warranty.

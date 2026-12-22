@@ -1,0 +1,126 @@
+#aac_slot, #aac_header, #aac_panel { min-width: 0 !important; }
+#aac_slot { flex: 0 0 auto !important; }
+#aac_header { align-items: flex-start; gap: 5px; flex-wrap: nowrap; }
+#aac_header > .form:first-child { flex: 0 0 74px !important; min-width: 0 !important; }
+#aac_enable { padding: 5px 4px; }
+#aac_panel { flex: 1 1 0 !important; }
+#aac_panel input, #aac_panel textarea { min-width: 0; }
+@media (max-width: 640px) {
+  #aac_header { flex-wrap: wrap; }
+  #aac_panel { flex-basis: 100% !important; }
+}
+
+#aac_layout { gap: 4px; }
+#aac_layout:not(:has(#aac_place input:checked)) :is(#aac_board_box, #aac_coords),
+#aac_layout:has(#aac_board[data-ready]) #aac_coords, #aac_board [hidden] { display: none !important; }
+#aac_board { color: var(--body-text-color); font-size: var(--text-md); line-height: 1.4; container-type: inline-size; }
+#aac_board button, #aac_board select { font: inherit; color: inherit; cursor: pointer; margin: 0; }
+#aac_slot button, #aac_slot select { touch-action: manipulation; }
+#aac_board button:disabled, #aac_board select:disabled { opacity: .5; cursor: default; }
+#aac_board :is(button, select):focus-visible { outline: 2px solid var(--color-accent, #f48c41); outline-offset: -2px; }
+#aac_board .aac-hint { color: var(--body-text-color); font-size: var(--text-sm); margin-bottom: 6px; }
+#aac_board .aac-body { display: flex; align-items: flex-start; gap: 12px; }
+#aac_board .aac-left { flex: 1 1 auto; min-width: 0; }
+#aac_board .aac-list { overflow-y: auto; max-height: 240px; }
+#aac_board .aac-line { display: flex; gap: 4px; align-items: center; padding: 2px 0; }
+#aac_board .aac-pick, #aac_board .aac-reset, #aac_board .aac-kind {
+  background: var(--input-background-fill); border: 1px solid var(--input-border-color);
+  border-radius: var(--input-radius, 4px); padding: 4px; min-height: 32px;
+}
+#aac_board .aac-pick { display: flex; flex: 1; align-items: center; min-width: 0; gap: 6px; }
+#aac_board .aac-pick[aria-pressed=true] { border-color: var(--aac-dot); box-shadow: inset 0 0 0 1px var(--aac-dot); }
+#aac_board .aac-xy { font-size: var(--text-sm); white-space: nowrap; margin-left: auto; }
+#aac_board .aac-tags { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#aac_board .aac-kind { width: 6.1em; appearance: auto; padding: 3px 1px; }
+#aac_board .aac-clear { width: 28px; font-size: 1.2em; height: 34px; }
+#aac_board .aac-reset { margin-top: 5px; padding-inline: 9px; min-height: 28px; font-size: var(--text-sm); }
+#aac_board .aac-frame { width: min(46%, 296px); flex: 0 0 auto; padding: 17px; box-sizing: border-box; }
+#aac_board .aac-grid {
+  position: relative; width: 100%; aspect-ratio: 1; user-select: none; cursor: crosshair;
+  --aac-line: var(--input-border-color);
+  background-color: var(--input-background-fill);
+  background-image:
+    linear-gradient(to right, var(--aac-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--aac-line) 1px, transparent 1px);
+  background-size: 10% 10%; box-shadow: inset 0 0 0 1px var(--aac-line);
+}
+#aac_board .aac-grid::before, #aac_board .aac-grid::after {
+  content: ""; position: absolute; pointer-events: none;
+  background: var(--body-text-color-subdued); opacity: .55;
+}
+#aac_board .aac-grid::before { width: 1px; height: 100%; top: 0; left: 50%; }
+#aac_board .aac-grid::after { height: 1px; width: 100%; top: 50%; left: 0; }
+#aac_board .aac-marker, #aac_board .aac-dot {
+  box-sizing: border-box; display: grid; place-items: center; flex-shrink: 0;
+  background: var(--aac-dot); color: #172230; border-radius: 50%;
+  font: bold 14px/1 sans-serif; padding: 0;
+}
+#aac_board .aac-dot { width: 22px; height: 22px; pointer-events: none; }
+#aac_board .aac-marker {
+  position: absolute; width: 32px; height: 32px; transform: translate(-50%, -50%);
+  z-index: 1; touch-action: none; cursor: grab; border: 2px solid var(--input-background-fill);
+  outline: 1px solid var(--aac-dot); outline-offset: 0;
+}
+#aac_board .aac-marker.aac-auto {
+  border: 2px dashed var(--aac-dot); outline: none; color: var(--body-text-color);
+  background: var(--input-background-fill);
+}
+#aac_board .aac-item { border-radius: 5px; }
+#aac_board .aac-marker.aac-active { z-index: 2; box-shadow: 0 0 0 2px var(--body-text-color); }
+#aac_board .aac-marker:is(:hover, :focus-visible, .aac-drop) {
+  z-index: 3; outline: 2px solid var(--color-accent, #f48c41); outline-offset: 2px;
+}
+#aac_board .aac-marker.aac-moving {
+  cursor: grabbing; z-index: 4; background: var(--aac-dot); color: #172230; border-style: solid;
+}
+#aac_board button:enabled:not(.aac-marker):hover { background: var(--background-fill-secondary); }
+@container (max-width: 575px) {
+  #aac_board .aac-body { flex-direction: column; gap: 4px; }
+  #aac_board .aac-left { width: 100%; }
+  #aac_board .aac-frame { align-self: center; width: min(100%, 294px); }
+}
+@container (max-width: 350px) {
+  #aac_board .aac-line { flex-wrap: wrap; }
+  #aac_board .aac-pick { flex-wrap: wrap; row-gap: 1px; }
+  #aac_board .aac-tags { flex: 1; text-align: left; }
+  #aac_board .aac-xy { flex: 0 0 100%; text-align: left; padding-left: 28px; }
+}
+
+#aac_inputs { min-width: 0; gap: 0; }
+#aac_inputs:has(#aac_fields[data-ready]) :is(#aac_region_text, .form:has(#aac_region_text)),
+#aac_editor:not(:has(#aac_fields[data-ready])), #aac_fields [hidden] { display: none !important; }
+#aac_fields { color: var(--body-text-color); font-size: var(--text-md); line-height: 1.4; }
+#aac_fields .aac-heading { margin: 0 0 6px; }
+#aac_fields .aac-edit-list { display: grid; gap: 7px; grid-template-columns: minmax(0, 1fr); }
+#aac_fields .aac-person { display: flex; align-items: flex-start; gap: 6px; }
+#aac_fields .aac-letter { flex: 0 0 22px; font-weight: 600; line-height: 40px; text-align: center; cursor: text; }
+#aac_fields .aac-entry { flex: 1 1 0; min-width: 0; position: relative; }
+#aac_fields .aac-entry:not(:focus-within) .autocompleteParent:not(:hover) { display: none !important; }
+#aac_fields .aac-prompt {
+  display: block; width: 100%; box-sizing: border-box;
+  background: var(--input-background-fill); color: var(--input-text-color, var(--body-text-color));
+  border: var(--input-border-width, 1px) solid var(--input-border-color);
+  border-radius: var(--input-radius, 6px); padding: 9px 10px;
+  box-shadow: var(--input-shadow); font: inherit; line-height: 1.4;
+  overflow-wrap: anywhere; min-height: 40px; max-height: 145px; resize: vertical;
+  field-sizing: content;
+}
+#aac_fields .aac-prompt:focus {
+  outline: none; border-color: var(--input-border-color-focus, var(--color-accent, #f48c41));
+  box-shadow: var(--input-shadow-focus);
+}
+#aac_fields .aac-prompt::placeholder { color: var(--input-placeholder-color, var(--body-text-color-subdued)); }
+#aac_fields .aac-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+#aac_fields :is(.aac-add, .aac-remove, .aac-undo) {
+  color: inherit; cursor: pointer; padding: 4px 8px; font: inherit; font-size: var(--text-sm);
+  line-height: 1.4; min-height: 30px; border-radius: var(--input-radius, 6px);
+}
+#aac_fields .aac-add { border: 1px solid var(--input-border-color); background: var(--input-background-fill); }
+#aac_fields .aac-remove { padding-inline: 5px; min-width: 40px; min-height: 40px; }
+#aac_fields .aac-add:disabled { opacity: .5; cursor: default; }
+#aac_fields :is(.aac-add, .aac-remove, .aac-undo):enabled:hover { background: var(--background-fill-secondary); }
+#aac_fields :is(.aac-add, .aac-remove, .aac-undo):focus-visible { outline: 2px solid var(--color-accent, #f48c41); }
+#aac_fields .aac-notice:not(:empty) { font-size: var(--text-sm); margin-top: 5px; }
+@media (pointer: coarse) {
+  #aac_fields :is(.aac-add, .aac-undo) { min-height: 40px; }
+}
