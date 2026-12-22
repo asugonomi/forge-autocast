@@ -131,7 +131,7 @@ Alternatively, extract the [source ZIP](https://github.com/asugonomi/forge-autoc
 ## People, LoRAs and placement
 
 - **Add person** adds another field. Removing a field moves subsequent prompts and markers together. You can undo the last removal. Update the person count in the main prompt yourself.
-- Paste multiple lines prefixed with `A:`, `B:`, etc. into an empty field to fill several entries. A single field does not need a prefix. Keep each entry within 600 characters.
+- Paste multiple lines prefixed with `A:`, `B:`, etc. into an empty field to fill several entries. A single field does not need a prefix. Within individual fields, standalone AND and BREAK act as commas.
 - Use up to one distinct standard Anima LoRA per field, with a fixed strength. Use the field’s **LoRA** button to browse thumbnails by folder, focus the field and select a card in the LoRA tab, or type the tag. Cards include available trigger words. If a regional LoRA is repeated in the main prompt, AutoCast removes the duplicate. It does not automatically classify main-prompt LoRAs.
 - When a tag is entered alone, AutoCast checks local identifiers and metadata. If it cannot distinguish entries by their tokens, it uses the chosen positions and assigns remaining slots from left to right. LoRAs trained with a specific trigger may still need that word for a good likeness.
 - **Set positions** opens a square placement area. Drag each marker near a face or object. Positions scale to the canvas aspect ratio. Dotted markers mean automatic placement. Drag one assigned marker over another to swap them. Use arrow keys for 1% steps, Shift + arrows for 10%, Enter to set, Delete to clear, and Esc to cancel a drag.
@@ -148,7 +148,7 @@ Use the same checkpoint and additional modules for both passes. To upscale later
 ## Limits and troubleshooting
 
 - For mixed outfits, remove individual clothing tags from the main prompt, give each person distinct features, and move markers closer to the faces. Try **Advanced → Refine regions during sampling**. Overlap, similar traits and the seed can affect separation.
-- Use a single still image. Scheduled prompt changes, AND, BREAK, partial LoRAs and extensions that override the same attention operations can cause errors. Test with other attention modifications disabled.
+- Use a single still image. Scheduled prompt changes, AND or BREAK in the main prompt, partial LoRAs and extensions that override the same attention operations can cause errors. Test with other attention modifications disabled.
 - **Record mask** saves the latest mask locally. Debug data may contain prompts. PNG generation metadata can include individual prompts and LoRA names. Review it before sharing images.
 - **PNG Info → txt2img** restores the recorded settings when the original metadata is intact. For the Forge API, use `alwayson_scripts["Forge AutoCast"]`. The language setting never changes the API keys.
 

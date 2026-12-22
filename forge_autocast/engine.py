@@ -217,15 +217,20 @@ class Session:
             if self.local.device != context.device:
                 self.local_hits = [ids.to(context.device) for ids in self.local_hits]
             self.local = self.local.to(context)
-            if self.local.shape[1:] != context.shape[1:]:
-                raise ValueError(tr("共通プロンプトか人物別プロンプトが長すぎます", "Shorten the main or individual prompts."))
+            shared_length = context.size(-2)
+            lengths = self.config.get("region_lengths")
+            width = max(shared_length, self.local.size(-2))
             sample_cues = (self.cues is not None and self.step in self.checkpoints
                            and index in self.probes and (self.step, index) not in self.visited)
             if sample_cues:
                 self.cues = self.cues.to(context)
                 self.cue_weights = self.cue_weights.to(context)
-                context = torch.cat((context, self.cues))
-            args = (args[0], torch.cat((context, self.local)), *args[2:])
+                width = max(width, self.cues.size(-2))
+            rows = [regional.pad_tokens(context, width)]
+            if sample_cues:
+                rows.append(regional.pad_tokens(self.cues, width))
+            rows.append(regional.pad_tokens(self.local, width))
+            args = (args[0], torch.cat(rows), *args[2:])
         def inspect(fn, q, k, v, *rest, **kw):
             if q.ndim != 4 or q.size(2) != self.grid[0]*self.grid[1]:
                 raise ValueError(tr("Cross Attention 画像格子が一致しません", "Cross-attention image grid mismatch."))
@@ -233,7 +238,7 @@ class Session:
                 raise ValueError(tr("T5トークンが切り詰められています", "T5 tokens were truncated."))
             if use_regions and sample_cues:
                 n = q.size(0)
-                self.cue_maps.append(parts.maps(q[self.row], k[n], self.cue_weights))
+                self.cue_maps.append(parts.maps(q[self.row], k[n, :, :self.cues.size(-2)], self.cue_weights))
                 k, v = (torch.cat((z[:n], z[n+1:])) for z in (k, v))
             if (self.mask is not None and self.checkpoints and self.step in self.checkpoints
                     and index in self.probes and (self.step, index) not in self.visited):
@@ -253,7 +258,7 @@ class Session:
                 if kw.get("mask") is not None:
                     raise ValueError(tr("別のAttentionマスクとの併用には未対応です", "Disable other attention masks when using AutoCast."))
                 self.local_count += 1
-                return regional.attend(fn, q, k, v, rest, kw, self.row, active.to(q))
+                return regional.attend(fn, q, k, v, rest, kw, self.row, active.to(q), shared_length, lengths)
             if self.mask is None:
                 if guide:
                     if prior or kw.get("mask") is not None:

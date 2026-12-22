@@ -125,7 +125,6 @@
                     return;
                 }
                 if (gap) warning = gap+tr(" が空です。タグを入力するか欄を削除してください。", " is empty. Add tags or remove the field.");
-                if (Array.from(text).length > 600) warning = letter(i)+tr(" は600文字以内にしてください。", " exceeds 600 characters.");
                 lines.push(letter(i)+": "+text);
             });
             note.textContent = warning;

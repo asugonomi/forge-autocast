@@ -7,9 +7,27 @@ class TestRegions(unittest.TestCase):
     def test_lines(self):
         self.assertEqual(parse_lines("c：white coat\nA: red", 3), ["red", "", "white coat"])
         self.assertEqual(parse_lines("", 2), ["", ""])
-        for line in ("Z: other", "A: one\na: two", "blue", "B: ", "A: <lora:bad:1>", "B: x AND y"):
+        for line in ("Z: other", "A: one\na: two", "blue", "B: ", "A: <lora:bad:1>", "B: AND BREAK"):
             with self.assertRaises(ValueError):
                 parse_lines(line, 2)
+
+    def test_long_fields_and_separators(self):
+        long = "blue jacket, " * 200 + "gold buttons"
+        text = "A: <lora:RED AND BLUE:1>, coat AND hat, BREAK, skirt\nB: " + long
+        self.assertEqual(parse_lines(text, allow_lora=True), ["<lora:RED AND BLUE:1>, coat, hat, skirt", long])
+        self.assertEqual(parse_lines("A: candy and BREAKFAST, SAND"), ["candy and BREAKFAST, SAND"])
+
+    def test_variable_lengths(self):
+        def fn(q, k, v):
+            return torch.nn.functional.scaled_dot_product_attention(q, k, v).squeeze(1)
+        q = torch.ones(1, 1, 3, 1)
+        k = torch.zeros(3, 1, 700, 1)
+        v = torch.full_like(k, 999.)
+        for j, n in enumerate((512, 700, 550)):
+            v[j, :, :n] = j + 1.
+        mask = torch.tensor([[1., 0., 0.], [0., 1., 0.]])
+        got = attend(fn, q, k, v, (), {}, 0, mask, 512, (700, 550))
+        torch.testing.assert_close(got[0, :, 0], torch.tensor([2., 3., 1.]))
 
     def test_regions(self):
         lines = texts("garden, aa, bb", ["aa", "bb"], ["red", "blue"])

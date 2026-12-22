@@ -87,7 +87,7 @@
                     present.add(key);
                     return true;
                 });
-                if (!extra.length || Array.from(snapshot + ", " + extra.join(", ")).length > 600) return;
+                if (!extra.length) return;
                 const pos = marker.at + marker.text.length;
                 const suffix = ", " + extra.join(", ");
                 marker.text += suffix;

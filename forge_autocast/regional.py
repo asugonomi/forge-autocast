@@ -20,9 +20,14 @@ def parse_lines(text, count=None, *, allow_lora=False):
             raise ValueError(tr(f"人物別プロンプトの {m[1]} が重複しているか対象外です", f"Duplicate or invalid field {m[1]}."))
         if not allow_lora and re.search(r"[<>]", m[2]):
             raise ValueError(tr("旧形式の追加タグにLoRAは使えません。人物別プロンプトにまとめて入力してください", "Move LoRAs from legacy tags to the individual prompts."))
-        if re.search(r"\b(?:BREAK|AND)\b", m[2]) or len(m[2]) > 600:
-            raise ValueError(tr("人物別の各欄は600文字以内で、AND・BREAKを使わず入力してください", "Limit each field to 600 characters and avoid AND and BREAK."))
-        values[i] = m[2].strip()
+        # A person is a single condition. Preserve network names verbatim.
+        value = re.sub(r"<[^<>]*>|\b(?:AND|BREAK)\b",
+                       lambda token: token[0] if token[0].startswith("<") else ",", m[2])
+        if value != m[2]:
+            value = re.sub(r"(?:\s*,\s*)+", ", ", value).strip(", ")
+            if not value:
+                raise ValueError(tr(f"{m[1]} に人物の特徴を入力してください", f"Add a trait to {m[1]}."))
+        values[i] = value.strip()
     if count is None:
         while values and not values[-1]:
             values.pop()
@@ -52,16 +57,25 @@ def prepare_regions(cfg, common, encoder, schedule):
     cfg.update(regions=actual, local_hits=hits)
 
 
+def pad_tokens(x, length):
+    # K/V projection needs a rectangular batch. Attention only sees the original rows.
+    if length == x.size(-2):
+        return x
+    return torch.nn.functional.pad(x, (0, 0, 0, length - x.size(-2)))
+
+
 def encode(model, cfg):
     from modules.prompt_parser import SdConditioning
     data = model.get_learned_conditioning(SdConditioning(cfg["regions"]))
-    if len({tuple(z.shape) for z in data}) != 1:
-        raise ValueError(tr("人物別プロンプトの長さを短くしてください", "Shorten the individual prompts."))
-    data = torch.stack(data)
-    if data.ndim != 4 or data.shape[:2] != (len(cfg["regions"]), 1):
+    data = list(data)
+    if (not data or len(data) != len(cfg["regions"]) or any(z.ndim != 3 or z.size(0) != 1 for z in data)
+            or len({z.size(-1) for z in data}) != 1):
         raise ValueError(tr("人物別テキスト条件の形状を確認できません", "Unexpected individual text conditioning shape."))
-    if not cfg.get("spatial") and data.size(2) <= max(map(max, cfg["local_hits"])):
-        raise ValueError(tr("人物別プロンプトが長すぎます", "The individual prompt is too long."))
+    lengths = tuple(z.size(1) for z in data)
+    if not cfg.get("spatial") and any(max(indices) >= n for indices, n in zip(cfg["local_hits"], lengths)):
+        raise ValueError(tr("人物別の識別語がT5列の範囲外です", "Identifier outside the individual T5 sequence."))
+    cfg["region_lengths"] = lengths
+    data = torch.stack([pad_tokens(z, max(lengths)) for z in data])
     return data.detach()
 
 
@@ -85,10 +99,16 @@ def combine(base, local, row, masks):
     return base
 
 
-def attend(fn, q, k, v, rest, kw, row, masks):
+def attend(fn, q, k, v, rest, kw, row, masks, shared_length=None, lengths=None):
     if k.size(0) != q.size(0) + len(masks) or k.shape != v.shape:
         raise ValueError(tr("人物別の条件行数が一致しません", "Unexpected number of individual conditioning rows."))
     b = q.size(0)
-    shared = fn(q, k[:b], v[:b], *rest, **kw)
-    person = fn(q[row:row+1].expand(len(masks), -1, -1, -1), k[b:], v[b:], *rest, **kw)
+    shared = fn(q, k[:b, :, :shared_length], v[:b, :, :shared_length], *rest, **kw)
+    if not lengths or all(n == k.size(2) for n in lengths):
+        person = fn(q[row:row+1].expand(len(masks), -1, -1, -1), k[b:], v[b:], *rest, **kw)
+    else:
+        person = torch.cat([
+            fn(q[row:row+1], k[j:j+1, :, :n], v[j:j+1, :, :n], *rest, **kw)
+            for j, n in enumerate(lengths, b)
+        ])
     return combine(shared, person, row, masks)
