@@ -79,6 +79,34 @@ def catalog(refresh=False):
     return files
 
 
+def card_trigger(name: str):
+    """Only resolve registered network names, never user-supplied paths."""
+    import networks
+    item = networks.available_networks.get(name)
+    if not item:
+        return ""
+    path = Path(item.filename)
+    def clean(value):
+        if isinstance(value, list):
+            value = ", ".join(x for x in value if isinstance(x, str))
+        if not isinstance(value, str) or len(value) > 500 or "<" in value or ">" in value:
+            return ""
+        return " ".join(value.split()).strip(", ")
+
+    for suffix in (".json", ".civitai.info", ".info", ".safetensors.json"):
+        data = read(path.with_suffix(suffix))
+        for key in ("activation text", "activation_text", "trigger", "trainedWords"):
+            value = clean(data.get(key))
+            if value:
+                return value
+    meta = getattr(item, "metadata", None) or {}
+    for key in ("ss_trigger_words", "trigger_word", "trigger", "modelspec.trigger_phrase"):
+        value = clean(meta.get(key))
+        if value:
+            return value
+    return ""
+
+
 def lookup(path):
     sha = digest(path)
     word = read(STATE).get("words", {}).get(sha)

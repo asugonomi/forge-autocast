@@ -25,7 +25,7 @@ txt2imgの「Forge AutoCast」を開き、「有効」にチェックします�
 | A | `long black hair, round glasses, red coat` |
 | B | `short blonde hair, blue jacket, white beret` |
 
-- キャラLoRAは使いたい人物の欄に直接入力します。
+- 各欄の「LoRA」で画像から選ぶか、人物欄をクリックしてLoRAタブのカードを選びます。登録済みのトリガーも入ります。
 - 3人なら「＋ 人物を追加」でCを作り、`2girls` を `3girls` に変更します。
 - 配置は自動です。「位置を指定」をオンにすると、印をドラッグして顔の位置を指定できます。
 

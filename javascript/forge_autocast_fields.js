@@ -71,6 +71,7 @@
                 area.rows = 1;
             }
             area.value = text;
+            make(row, "button", "aac-browse", "LoRA");
             const del = make(row, "button", "aac-remove", tr("削除", "Remove"));
             del.onclick = () => remove(row);
             if (at < list.children.length-1) list.insertBefore(row, list.children[at]);
@@ -100,6 +101,7 @@
                 area.id = "aac_prompt_" + key;
                 area.setAttribute("aria-label", key+tr(" のプロンプト", " prompt"));
                 area.placeholder = [tr("<lora:名前:1>, red coat", "<lora:name:1>, red coat"), "short blonde hair, blue jacket"][i] || tr("キャラクターや小物のタグ", "Character or object tags");
+                row.querySelector(".aac-browse").setAttribute("aria-label", key+tr(" のLoRAを選択", " · Choose LoRA"));
                 label.htmlFor = area.id;
                 label.textContent = key;
                 del.hidden = count === 1;

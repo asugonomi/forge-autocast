@@ -22,6 +22,15 @@ def register_settings():
 script_callbacks.on_ui_settings(register_settings)
 
 
+def register_trigger_route(_demo, app):
+    route = "/forge-autocast/trigger"
+    if not any(getattr(r, "path", None) == route for r in app.routes):
+        app.add_api_route(route, db.card_trigger, methods=["GET"])
+
+
+script_callbacks.on_app_started(register_trigger_route)
+
+
 def warn(message):
     print("[AutoCast]", message)
     gr.Warning(message)
