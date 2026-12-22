@@ -43,6 +43,59 @@ photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, t
 
 </details>
 
+### Examples with character LoRAs
+
+| Two people | Three people |
+| :---: | :---: |
+| ![Phalaenopsis on the left and Titleholder on the right](docs/images/lora-two.png) | ![Phalaenopsis, Titleholder and Efforia from left to right](docs/images/lora-three.png) |
+
+From left to right, A is [Phalaenopsis](https://civitai.com/models/3040815?modelVersionId=3456263) and B is [Titleholder](https://civitai.com/models/3040794?modelVersionId=3456239). The trio adds C, [Efforia](https://civitai.com/models/3040806?modelVersionId=3456255), on the right.
+
+Install the linked LoRAs and enter each LoRA tag only in the corresponding person's field.
+
+<details>
+<summary>LoRA tags, individual prompts and placement</summary>
+
+**Main prompt** (change `3girls` to `2girls` for the pair)
+
+```text
+masterpiece, best quality, score_8, safe, anime illustration, anime coloring, clean lineart, 3girls, umamusume, horse girls, horse ears, adult women, fully clothed, upper body, shoulder to shoulder, smiling, looking at viewer, outdoors, racetrack, blue sky, daylight
+```
+
+Paste one line into each matching field. Omit C for the pair.
+
+**A**
+
+```text
+<lora:phalaenopsisanimav1:1>, phalaenopsis \(umamusume\), kimono, obi, tassel, mismatched sleeves
+```
+
+**B**
+
+```text
+<lora:titleholderanimav1:1>, titleholder \(umamusume\), shorts, fingerless gloves, chest belt
+```
+
+**C**
+
+```text
+<lora:efforiaanimav1:1>, efforia \(umamusume\), green dress, detached sleeves, jewelry, ribbon
+```
+
+**Shared negative prompt**
+
+```text
+photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, text, watermark, nsfw, nude, cleavage, lingerie, swimsuit, cropped head, extra person
+```
+
+Enable **Set positions**. Place all markers about 35% down from the top. From the left, use 25% and 75% for the pair, or 18%, 50% and 82% for the trio.
+
+Anima Base 1.0 · 1152 × 896 · 30 steps · CFG 4.5 · Shift 3.5 · Seeds (pair / trio) 135811 / 6342522
+
+</details>
+
+### AutoCast panel for the three-person example without LoRAs
+
 ![Forge AutoCast in Forge Neo txt2img with three individual prompts and position markers](docs/images/ui-en.jpg)
 
 ## Quick start

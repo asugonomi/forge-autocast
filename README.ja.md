@@ -41,6 +41,59 @@ photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, t
 
 </details>
 
+### キャラクターLoRAを使った生成例
+
+| 2人 | 3人 |
+| :---: | :---: |
+| ![左からファレノプシス、タイトルホルダー](docs/images/lora-two.png) | ![左からファレノプシス、タイトルホルダー、エフフォーリア](docs/images/lora-three.png) |
+
+2人の例は左が A [ファレノプシス](https://civitai.com/models/3040815?modelVersionId=3456263)、右が B [タイトルホルダー](https://civitai.com/models/3040794?modelVersionId=3456239) です。3人の例では右端に C [エフフォーリア](https://civitai.com/models/3040806?modelVersionId=3456255) を加えました。
+
+リンク先のLoRAを導入し、各LoRAタグは対応する人物欄だけに入力してください。
+
+<details>
+<summary>LoRAタグ・人物別プロンプト・配置</summary>
+
+**共通のポジティブ**（2人の場合は `3girls` を `2girls` に変更）
+
+```text
+masterpiece, best quality, score_8, safe, anime illustration, anime coloring, clean lineart, 3girls, umamusume, horse girls, horse ears, adult women, fully clothed, upper body, shoulder to shoulder, smiling, looking at viewer, outdoors, racetrack, blue sky, daylight
+```
+
+人物欄ごとに1行ずつ入力します。2人の場合はCを省略します。
+
+**A**
+
+```text
+<lora:phalaenopsisanimav1:1>, phalaenopsis \(umamusume\), kimono, obi, tassel, mismatched sleeves
+```
+
+**B**
+
+```text
+<lora:titleholderanimav1:1>, titleholder \(umamusume\), shorts, fingerless gloves, chest belt
+```
+
+**C**
+
+```text
+<lora:efforiaanimav1:1>, efforia \(umamusume\), green dress, detached sleeves, jewelry, ribbon
+```
+
+**共通ネガティブ**
+
+```text
+photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, text, watermark, nsfw, nude, cleavage, lingerie, swimsuit, cropped head, extra person
+```
+
+「位置を指定」をオンにし、上から約35%の高さに印を置きます。左端からの距離は2人が25%・75%、3人が18%・50%・82%です。
+
+Anima Base 1.0 · 1152 × 896 · 30 steps · CFG 4.5 · Shift 3.5 · シード（2人 / 3人） 135811 / 6342522
+
+</details>
+
+### 操作画面（LoRAなしの3人の例）
+
 ![Forge Neoのtxt2imgで人物別プロンプトと3人の位置を設定した画面](docs/images/ui-ja.jpg)
 
 ## 導入方法
