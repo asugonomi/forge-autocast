@@ -8,6 +8,43 @@ Give each person their own prompt and optional LoRA in Forge Neo's **txt2img**. 
 
 **Forge Neo専用**の人物別プロンプト拡張です。人物ごとにタグやLoRAを指定でき、配置図でおおよその位置も指定できます。現在はAnima系に対応しています。reForgeへの対応予定はありません。[日本語で導入・操作方法を読む](README.ja.md)
 
+## Examples
+
+| Two people · Automatic placement | Three people · Set positions |
+| :---: | :---: |
+| ![A in a red coat and round glasses beside B in a blue jacket and white beret](docs/images/two.png) | ![A and B with C on the right in a yellow hoodie and star hair clip](docs/images/three.png) |
+
+Both images were generated with Anima Base 1.0 without LoRAs. For the trio, select **+ Add person** to add C, turn on **Set positions**, then drag A, B and C to where you want the faces, from left to right.
+
+<details>
+<summary>Prompts and generation settings</summary>
+
+**Main prompt** (change `2girls` to `3girls` for the trio)
+
+```text
+masterpiece, best quality, score_8, safe, anime illustration, anime coloring, clean lineart, 2girls, adult women, fully clothed, upper body, shoulder to shoulder, smiling, looking at viewer, outdoors, flower garden, daylight
+```
+
+**Individual prompts** (use only A and B for two people)
+
+| | Tags |
+| --- | --- |
+| A | `long black hair, round glasses, red coat` |
+| B | `short blonde hair, blue jacket, white beret` |
+| C | `pink twin braids, yellow hoodie, star hair ornament` |
+
+**Shared negative prompt**
+
+```text
+photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, text, watermark, nsfw, nude, cleavage, lingerie, swimsuit, cropped head, extra person
+```
+
+1152 × 896, 30 steps, CFG 4.5, Shift 3.5. Seeds are `6342521` for two people and `6342522` for three.
+
+</details>
+
+![Forge AutoCast in Forge Neo txt2img with three individual prompts and position markers](docs/images/ui-en.jpg)
+
 ## Quick start
 
 1. [Install the extension](#installation) and load an Anima model in **txt2img**.

@@ -6,6 +6,43 @@
 
 txt2imgで、人物ごとにLoRA、キャラクター名、髪・服・小物を分けて指定します。LoRAを使う人と、タグだけで描く人を同じ画像に入れられます。Anima 28・40ブロック向けの独自実装で、[FreeFuse 論文](https://arxiv.org/abs/2510.23515) の考え方を参照しています。公式版や公式提携ではありません。
 
+## 生成例
+
+| 2人 · 自動配置 | 3人 · 位置を指定 |
+| :---: | :---: |
+| ![赤いコートと丸眼鏡のA、青いジャケットと白いベレー帽のB](docs/images/two.png) | ![AとBの右に、黄色いパーカーと星の髪飾りのCを追加](docs/images/three.png) |
+
+どちらもAnima Base 1.0で、LoRAを使わずに生成しました。3人の例では「＋ 人物を追加」でCを足し、A・B・Cの印を左から順に顔を置きたい位置へドラッグします。
+
+<details>
+<summary>使用したプロンプトと生成設定</summary>
+
+**ポジティブ**（3人の場合は `2girls` を `3girls` に変更）
+
+```text
+masterpiece, best quality, score_8, safe, anime illustration, anime coloring, clean lineart, 2girls, adult women, fully clothed, upper body, shoulder to shoulder, smiling, looking at viewer, outdoors, flower garden, daylight
+```
+
+**人物別プロンプト**（2人の場合はAとBのみ）
+
+| | タグ |
+| --- | --- |
+| A | `long black hair, round glasses, red coat` |
+| B | `short blonde hair, blue jacket, white beret` |
+| C | `pink twin braids, yellow hoodie, star hair ornament` |
+
+**共通ネガティブ**
+
+```text
+photorealistic, realistic, photo, 3d, worst quality, low quality, bad anatomy, text, watermark, nsfw, nude, cleavage, lingerie, swimsuit, cropped head, extra person
+```
+
+1152 × 896、30ステップ、CFG 4.5、Shift 3.5。シードは2人が `6342521`、3人が `6342522` です。
+
+</details>
+
+![Forge Neoのtxt2imgで人物別プロンプトと3人の位置を設定した画面](docs/images/ui-ja.jpg)
+
 ## 導入方法
 
 Forge Neoを停止し、Forge Neoのルートフォルダで次のコマンドを実行します。
