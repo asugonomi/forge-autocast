@@ -10,8 +10,8 @@ txt2imgで人物ごとに髪型・衣装・LoRAを指定できます。
 
 | Anima Base | 2人 | 3人 |
 | --- | :---: | :---: |
-| タグのみ | ![赤いコートと青いジャケットの2人](docs/images/two.png) | ![黄色いパーカーの人物を追加](docs/images/three.png) |
-| キャラLoRA | ![ファレノプシスとタイトルホルダー](docs/images/lora-two.png) | ![右にエフフォーリアを追加](docs/images/lora-three.png) |
+| タグのみ | ![赤いコートと青いジャケットの2人](docs/images/two-ja.png) | ![黄色いパーカーの人物を追加](docs/images/three-ja.png) |
+| キャラLoRA | ![ファレノプシスとタイトルホルダー](docs/images/lora-two-ja.png) | ![右にエフフォーリアを追加](docs/images/lora-three-ja.png) |
 
 使用LoRA（左から）　[ファレノプシス](https://civitai.com/models/3040815?modelVersionId=3456263)・[タイトルホルダー](https://civitai.com/models/3040794?modelVersionId=3456239)・[エフフォーリア](https://civitai.com/models/3040806?modelVersionId=3456255)
 
