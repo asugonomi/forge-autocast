@@ -1,4 +1,4 @@
-# SnapRef v3 · ローカル実験版 / Local experiment
+# SnapRef v3 · 実験機能 / Experimental
 
 ## 日本語
 

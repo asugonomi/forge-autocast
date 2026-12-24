@@ -43,4 +43,4 @@ git clone https://github.com/asugonomi/forge-autocast.git extensions/forge-autoc
 
 [AGPL-3.0-or-later](LICENSE) · [参考論文 FreeFuse](https://arxiv.org/abs/2510.23515) · [設計と参考文献](PROVENANCE.md) · [検証記録](VALIDATION.md)
 
-[SnapRef画像参照の試験版・使い方](docs/snapref.md)（ローカル検証中）
+[SnapRef画像参照の試験版・使い方](docs/snapref.md)（初期オフ。使用時はTeaCache・LayerReplay・NegPipをオフにしてください）

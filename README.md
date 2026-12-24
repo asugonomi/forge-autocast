@@ -185,4 +185,4 @@ This independent implementation draws on the [FreeFuse paper](https://arxiv.org/
 
 Forge AutoCast is free software under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (SPDX `AGPL-3.0-or-later`). It is distributed without warranty.
 
-[Experimental SnapRef setup and limitations](docs/snapref.md) · Local test branch only. [Third-party terms](THIRD_PARTY_NOTICES.md).
+[Experimental SnapRef setup and limitations](docs/snapref.md) · Experimental, optional, off by default. Disable TeaCache, LayerReplay and NegPip while using references. [Third-party terms](THIRD_PARTY_NOTICES.md).
