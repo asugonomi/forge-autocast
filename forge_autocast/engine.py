@@ -50,6 +50,7 @@ def signed_projection(value, signs):
 class Session:
     def __init__(self, p, config):
         self.p = p
+        self.snap = False
         self.config = config
         self.show, self.when, self.radius, self.debug, self.observe = config["options"]
         self.when, self.radius = int(self.when), int(self.radius)
@@ -85,6 +86,11 @@ class Session:
         if threading.get_ident() != self.thread:
             return
         opt = kwargs["transformer_options"]
+        # SnapRef records references by calling the blocks without a CFG batch.
+        # No regional text, target grid, signs or LoRA may enter this stream.
+        if not opt and self.snap:
+            self.row = None
+            return
         rows = opt["cond_indices"]
         self.rows.add(tuple(opt["cond_or_uncond"]))
         self.row = None
@@ -395,11 +401,26 @@ class Session:
                     if getattr(predictor, "prediction_type", None) == "const":
                         self.time_scale = getattr(predictor, "multiplier", 1.)
                         stack.callback(model.register_forward_hook(self.shift_single).remove)
+                reference = None
+                if self.config.get("refs"):
+                    from .snap_bridge import attach
+                    reference = attach(stack, self, self.config["refs"])
+                options = getattr(p.sd_model.forge_objects.unet, "model_options", {})
+                self.snap = "snapref_forge" in options.get("transformer_options", {})
+                if self.snap and not reference:
+                    from .snap_bridge import installed
+                    installed()
+                if self.snap and options.get("model_function_wrapper"):
+                    raise ValueError(tr("SnapRef使用時はモデルラッパーを無効にしてください", "Disable other model wrappers while using SnapRef."))
                 self.native_signs(stack, model)
                 result = original(*args, **kwargs)
                 if shared.state.interrupted or shared.state.skipped:
                     p.do_not_save_samples = p.do_not_save_grid = True
                     raise RuntimeError(tr("生成を中断しました。途中画像は保存していません", "Generation canceled. No intermediate image was saved."))
+                if reference:
+                    if not reference.calls or not torch.isfinite(result).all():
+                        raise ValueError("AutoCast: missing or non-finite reference output")
+                    print(f"[AutoCast] SnapRef captures={reference.captures} routed={reference.calls}")
                 if self.mask is None or (not self.observe and any(self.config["paths"]) and not self.calls):
                     raise ValueError(tr("AutoCast の処理に到達しませんでした。高速化・条件変更機能を確認してください", "AutoCast did not run. Check acceleration and conditioning extensions."))
                 if self.local is not None and not self.local_count:

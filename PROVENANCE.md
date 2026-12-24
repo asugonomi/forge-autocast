@@ -37,3 +37,7 @@ Versions below describe the environment used for testing. These packages and the
 ## License
 
 Forge AutoCast is licensed under the GNU Affero General Public License, version 3 or any later version, at your option. See [LICENSE](LICENSE) and the [corresponding source](https://github.com/asugonomi/forge-autocast). SPDX identifier: `AGPL-3.0-or-later`.
+
+## Optional SnapRef bridge
+
+Independent target-only log-normalizer routing in `references.py`. The pinned Python bridge in `snap_bridge.py` imports an existing extension at runtime. No upstream code is redistributed. See [revision and rights checks](THIRD_PARTY_NOTICES.md) and [design](docs/snapref.md).

@@ -184,3 +184,5 @@ Keep the stable mode string at index 12. Index 14 carries the individual prompts
 This independent implementation draws on the [FreeFuse paper](https://arxiv.org/abs/2510.23515). It is unaffiliated with the authors and Forge Neo. See [design and dependencies](PROVENANCE.md) and [test coverage](VALIDATION.md).
 
 Forge AutoCast is free software under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (SPDX `AGPL-3.0-or-later`). It is distributed without warranty.
+
+[Experimental SnapRef setup and limitations](docs/snapref.md) · Local test branch only. [Third-party terms](THIRD_PARTY_NOTICES.md).

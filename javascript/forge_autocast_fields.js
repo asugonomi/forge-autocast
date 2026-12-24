@@ -53,7 +53,102 @@
         let previous, removed;
 
         const boxes = () => Array.from(list.querySelectorAll("textarea.aac-prompt"));
-        function create(text="", at=list.children.length) {
+        const transport = () => slot.querySelector("#aac_reference_data textarea");
+        const options = make(root, "label", "aac-ref-options");
+        options.hidden = true;
+        options.append(tr("全員の位置を指定してください　", "Place every marker　"));
+        const precision = make(options, "select", "");
+        for (const kind of ["bf16", "fp8"]) make(precision, "option", "", kind.toUpperCase()).value = kind;
+        precision.onchange = sendRefs;
+
+        function sendRefs() {
+            const target = transport();
+            if (!target) return;
+            const people = {};
+            let pending = false;
+            boxes().forEach((area,i) => {
+                const ref = area._reference;
+                if (!ref?.enabled || !ref.strength) return;
+                if (!ref.image || ref.busy) pending = true;
+                people[letter(i)] = {id:ref.id, strength:ref.strength, image:ref.image};
+            });
+            options.hidden = !Object.keys(people).length;
+            delete target.dataset.handled;
+            target.value = pending ? "pending" : options.hidden ? "" :
+                JSON.stringify({v:1, precision:precision.value, people});
+            updateInput(target);
+        }
+
+        function reference(area, state) {
+            const ref = area._reference = state || {id:Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-"), enabled:false, strength:1};
+            const group = make(area.parentElement, "details", "aac-reference");
+            const summary = make(group, "summary", "");
+            const label = make(group, "label", "");
+            const enabled = make(label, "input", "");
+            enabled.type = "checkbox";
+            label.append(tr(" 画像参照（実験）", " Use image (experimental)"));
+            const choose = make(group, "button", "aac-choose");
+            const file = make(group, "input", "aac-file");
+            file.hidden = true;
+            choose.onclick = () => file.click();
+            file.type = "file";
+            file.accept = "image/png,image/jpeg,image/webp";
+            const preview = make(group, "img", "");
+            preview.alt = tr("参照画像", "Reference");
+            const power = make(group, "label", "", tr("強度 ", "Strength "));
+            const value = make(power, "input", "");
+            Object.assign(value, {type:"number",min:"0",max:"2",step:"0.05",value:ref.strength});
+            const clear = make(group, "button", "", tr("画像を削除", "Clear image"));
+            const message = make(group, "span", "");
+            function show() {
+                summary.textContent = "SnapRef" + (ref.enabled ? " · " + (ref.image ? ref.strength : tr("画像が必要です", "Choose image")) : "");
+                enabled.checked = ref.enabled;
+                choose.textContent = ref.image ? tr("画像を差し替え", "Replace image") : tr("画像を選択", "Choose image");
+                preview.hidden = !ref.image;
+                clear.hidden = !ref.image && !ref.busy;
+                if (ref.image) preview.src = "data:"+ref.type+";base64,"+ref.image;
+                else preview.removeAttribute("src");
+            }
+            function update() { show(); sendRefs(); }
+            enabled.onchange = () => { ref.enabled = enabled.checked; update(); };
+            value.oninput = () => {
+                ref.strength = Math.min(2, Math.max(0, Number(value.value)));
+                summary.textContent = ref.enabled ? "SnapRef · " + ref.strength : "SnapRef";
+                sendRefs();
+            };
+            value.onchange = () => { value.value = ref.strength; show(); };
+            clear.onclick = () => {
+                ref.busy = ref.image = null;
+                ref.enabled = false;
+                message.textContent = file.value = "";
+                update();
+            };
+            function load(pic) {
+                if (!pic) return;
+                clear.onclick();
+                ref.enabled = true;
+                if (!["image/png","image/jpeg","image/webp"].includes(pic.type) || pic.size>4194304) {
+                    message.textContent = tr("4 MB以内のPNG/JPEG/WebPを選択", "Use PNG/JPEG/WebP up to 4 MB");
+                    update(); return;
+                }
+                const reader = ref.busy = new FileReader();
+                update();
+                reader.onloadend = () => {
+                    if (ref.busy !== reader) return;
+                    ref.busy = null;
+                    ref.type = pic.type;
+                    ref.image = reader.result?.split(",")[1];
+                    if (group.isConnected) update();
+                };
+                reader.readAsDataURL(pic);
+            }
+            file.onchange = () => load(file.files[0]);
+            group.ondragover = e => { e.preventDefault(); e.stopPropagation(); };
+            group.ondrop = e => { e.preventDefault(); e.stopPropagation(); load(e.dataTransfer.files[0]); };
+            show();
+        }
+
+        function create(text="", at=list.children.length, state=null) {
             const row = make(list, "div", "aac-person");
             make(row, "label", "aac-letter");
             // The host handles selection weights and tag order on .prompt textareas.
@@ -71,6 +166,7 @@
                 area.rows = 1;
             }
             area.value = text;
+            reference(area, state);
             make(row, "button", "aac-browse", "LoRA");
             const del = make(row, "button", "aac-remove", tr("削除", "Remove"));
             del.onclick = () => remove(row);
@@ -80,6 +176,8 @@
 
         function retire(row) {
             const area = row.querySelector(".aac-prompt");
+            area.parentElement.querySelector(".aac-reference")?.remove();
+            delete area._reference;
             if (area.dataset.aacTac) {
                 area.disabled = true;
                 area.removeAttribute("id");
@@ -99,6 +197,7 @@
                 const label = row.querySelector(".aac-letter");
                 const del = row.querySelector(".aac-remove");
                 area.id = "aac_prompt_" + key;
+                row.querySelector(".aac-reference").hidden = i >= 4 && !area._reference.enabled;
                 area.setAttribute("aria-label", key+tr(" のプロンプト", " prompt"));
                 area.placeholder = [tr("<lora:名前:1>, red coat", "<lora:name:1>, red coat"), "short blonde hair, blue jacket"][i] || tr("キャラクターや小物のタグ", "Character or object tags");
                 row.querySelector(".aac-browse").setAttribute("aria-label", key+tr(" のLoRAを選択", " · Choose LoRA"));
@@ -120,6 +219,7 @@
             let gap = "", warning = "";
             fields.forEach((area, i) => {
                 const text = tags(area.value);
+                if (!text && area._reference?.enabled) return;
                 if (!text) {
                     if (!gap) gap = letter(i);
                     return;
@@ -172,8 +272,11 @@
             const at = Array.from(list.children).indexOf(row);
             if (at < 0) return;
             const area = row.querySelector(".aac-prompt");
-            removed = {text: area.value, cards: area._aacCards, at};
+            const ref = area._reference;
+            ref.busy = null;
+            removed = {text: area.value, cards: area._aacCards, at, ref};
             retire(row);
+            sendRefs();
             adjust(at);
             refresh();
             publish();
@@ -182,7 +285,8 @@
         undo.onclick = () => {
             if (!removed) return;
             const {text, cards, at} = removed;
-            const area = create(text, at);
+            const area = create(text, at, removed.ref);
+            sendRefs();
             area._aacCards = cards;
             const occupied = adjust(at, removed);
             removed = null;
@@ -252,7 +356,15 @@
 
         // PNG Info replaces the serialized field through Gradio without an input event.
         function sync() {
+            const target = transport();
             const area = field();
+            if (target && /^(reset$|reselect:)/.test(target.value) && target.value !== target.dataset.handled) {
+                target.dataset.handled = target.value;
+                previous = undefined;
+                if (target.value === "reset") { target.value = ""; updateInput(target); }
+            } else if (target && !/^(reset$|reselect:)/.test(target.value)) {
+                delete target.dataset.handled;
+            }
             if (!area || area.value === previous) return;
             const entries = unpack(area.value);
             if (!entries) {
@@ -260,8 +372,25 @@
                 previous = undefined;
                 return;
             }
+            const restore = /^reselect:(bf16|fp8) ([A-D]{1,4})$/.exec(target?.value);
+            if (target?.value && !target.value.startsWith("reselect:")) {
+                target.value = "";
+                updateInput(target);
+            }
+            options.hidden = true;
             previous = area.value;
             fill(entries, entries.size ? Math.max(...entries.keys())+1 : 2);
+            if (restore) {
+                precision.value = restore[1];
+                for (const key of restore[2]) {
+                    const area = boxes()[index(key)];
+                    if (!area) continue;
+                    if (area.value === ",") area.value = "";
+                    const group = area.parentElement.querySelector(".aac-reference");
+                    group.open = true;
+                    group.querySelector('input[type="checkbox"]').click();
+                }
+            }
             root.dataset.ready = "1";
         }
         slot.addEventListener("input", event => {

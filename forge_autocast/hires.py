@@ -18,7 +18,12 @@ _lock = Lock()
 
 
 def signature(cfg):
-    return (tuple(cfg["ids"]), tuple(cfg["pair"]), tuple(cfg["descriptions"] or ()),
+    identity = ()
+    if cfg.get("refs"):
+        precision, rows = cfg["refs"]
+        identity = (precision, tuple((r.index, r.weight, r.image.size, sha256(r.image.tobytes()).digest())
+                                     for r in rows))
+    return (tuple(cfg["ids"]), tuple(cfg["pair"]), tuple(cfg["descriptions"] or ()), identity,
             tuple(sorted((key, tuple(value)) for key, value in cfg["points"].items())))
 
 

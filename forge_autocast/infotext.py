@@ -83,6 +83,15 @@ def decode(params, *, editor=False):
         raise ValueError(tr("推定ステップか境界の値が範囲外です", "Estimation step or edge smoothing is out of range."))
     manual = "manual" in data
     entries = parse_lines(lines, 2 if manual else None, allow_lora=not manual)
+    refs = re.fullmatch(r"(bf16|fp8) ([A-D]{1,4})", str(params.get("AutoCast SnapRef", "")))
+    if refs and not manual:
+        entries.extend([""] * (ord(max(refs[2])) - 64 - len(entries)))
+        # A comma stands for an empty tag list. It never becomes a text token,
+        # and direct() rejects it unless a matching image is reselected.
+        for key in refs[2]:
+            i = ord(key) - 65
+            entries[i] = entries[i] or ","
+        lines = "\n".join(chr(65+i) + ": " + line for i, line in enumerate(entries))
     points = placement.parse(data.get("points", {}), len(entries))
     if not manual and (len(entries) < (1 if points else 2) or not all(entries)):
         raise ValueError(tr("人物別の行が不足しています", "Missing individual prompt rows."))

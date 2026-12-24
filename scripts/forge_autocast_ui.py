@@ -60,10 +60,34 @@ def prepare(p, args):
     text = (args[13] or "") if len(args) > 13 else ""
     use_points = len(args) > 17 and args[17] is True
     raw = args[18] if use_points and len(args) > 18 else ""
+    refs = None
+    indices = set()
+    if len(args) > 19 and args[19] not in ("", None, "reset"):
+        from forge_autocast.references import decode
+        precision, rows = decode(args[19])
+        if rows:
+            if mode != DIRECT or args[10] or args[14]:
+                raise ValueError(tr("人物別入力を選び、観測のみ・顔位置での再生成をオフにしてください",
+                                    "Use individual prompts. Disable observe-only and face regeneration."))
+            for script in p.scripts.ordered_scripts("postprocess_image"):
+                if script.title().casefold() == "adetailer":
+                    detail_args = p.script_args[script.args_from:script.args_to]
+                    if detail_args and detail_args[0]:
+                        raise ValueError(tr("人物別参照の使用時はADetailerをオフにしてください",
+                                            "Disable ADetailer for per-person references."))
+            refs = (precision, rows)
+            indices = {r.index for r in rows}
     if mode == DIRECT:
         lines = regional.parse_lines(text, allow_lora=True)
+        if refs:
+            lines.extend([""] * (max(indices)+1-len(lines)))
         points = placement.parse(raw, len(lines))
-        plan = direct(lines, placed=bool(points))
+        if refs:
+            if len(lines) > 4 or len(points) != len(lines) or placement.item_ids(points):
+                raise ValueError(tr("画像参照は1〜4人の実験機能です。全員の位置を指定し、物体を外してください",
+                                    "Experimental references require markers for all 1–4 people and no objects."))
+            p.extra_generation_params["AutoCast SnapRef"] = precision + " " + "".join(chr(65+i) for i in sorted(indices))
+        plan = direct(lines, placed=bool(points), referenced=indices)
         if plan is None:
             if lines:
                 warn(tr("共通欄のみで生成します。1人分のタグを使うには「位置を指定」で印を動かしてください", "Only the main prompt will be used. To use a single entry, enable placement and move its marker."))
@@ -110,7 +134,7 @@ def prepare(p, args):
         hires.prepare(p, source, cleaned, paths, ids, warn)
     p.prompts = [cleaned]
     detail = len(args) > 16 and args[16] is True
-    return dict(refine=bool(len(args) > 15 and args[15]), detail=detail and bool(people), lines=lines,
+    return dict(refs=refs, refine=bool(len(args) > 15 and args[15]), detail=detail and bool(people), lines=lines,
                 points=points,
                 raw_lines=text, mode=mode, pair=pair, paths=paths, ids=ids, model=model,
                 faces=faces, options=options, cleaned=cleaned, descriptions=descriptions)
@@ -128,14 +152,15 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
     if check_count and ((people != 1 and re.search(r"\bsolo\b", prompt, re.I))
                         or (counts and sum(map(int, counts)) != people)):
         warn(tr(f"人物は{people}人です。人数指定を確認してください", f"Check the person count in your main prompt. AutoCast has {people} people."))
-    try:
-        return token_prompt(cfg, before, engine, steps)
-    except Unroutable:
-        if cfg["descriptions"] is None and not cfg["options"][-1]:
-            raise
+    if not cfg.get("refs"):
+        try:
+            return token_prompt(cfg, before, engine, steps)
+        except Unroutable:
+            if cfg["descriptions"] is None and not cfg["options"][-1]:
+                raise
 
     descriptions = cfg["descriptions"]
-    candidate = regional.alternate(pair, descriptions, engine) if descriptions else None
+    candidate = regional.alternate(pair, descriptions, engine) if descriptions and not cfg.get("refs") else None
     if candidate:
         # Validate again with the scheduled common prompt before committing changes.
         retry = dict(cfg, pair=candidate[0], descriptions=candidate[1])
@@ -151,7 +176,8 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
     cfg.update(spatial=True, hits=[], local_hits=[], prompt=before,
                regions=[scheduled(text, steps) for text in regions])
     if not cfg.get("hires"):
-        print(tr("[AutoCast] 固有の識別語がないため位置と入力順で分離します", "[AutoCast] No distinct tokens. Using placement and field order."))
+        if not cfg.get("refs"):
+            print(tr("[AutoCast] 固有の識別語がないため位置と入力順で分離します", "[AutoCast] No distinct tokens. Using placement and field order."))
         p.extra_generation_params["AutoCast Routing"] = "spatial"
     return [before]
 
@@ -182,7 +208,7 @@ def finalize(p, cfg):
     p.prompts = plan_prompt(p, cfg, before, p.steps)
     if p.enable_hr:
         hr = {k:cfg[k] for k in ("paths", "ids", "pair", "model", "options", "descriptions")}
-        hr.update(hires=True, points=cfg["points"], output=cfg.setdefault("output", {}))
+        hr.update(refs=cfg.get("refs"), hires=True, points=cfg["points"], output=cfg.setdefault("output", {}))
         p.hr_prompts = plan_prompt(p, hr, p.hr_prompts[0], p.hr_second_pass_steps or p.steps, False)
         cfg["second_pass"] = hr
     # Regional LoRAs stay in AutoCast Regions, never in the global prompt.
@@ -290,10 +316,19 @@ class ForgeAutoCast(scripts.Script):
                         view.click(last_mask, None, picture)
                         options = [show, timing, boundary, debug, observe]
                         reset.click(lambda: (False, 2, 2, False, False, False, True), None, [*options, refine, detail])
-        controls = [enabled, *pair, *options, mode, regions, region_text, faces, refine, detail, place, coordinates]
+                        reference_data = gr.Textbox(value="", elem_id="aac_reference_data", elem_classes=["aac-hidden"],
+                                                    show_label=False, container=False)
+        controls = [enabled, *pair, *options, mode, regions, region_text, faces, refine, detail, place, coordinates, reference_data]
         for control in controls:
             control.do_not_save_to_config = True
-        self.infotext_fields = infotext.bind(controls, warn)
+        self.infotext_fields = infotext.bind(controls[:20], warn)
+        def restore_refs(params):
+            if params.get("AutoCast SnapRef"):
+                warn(tr("参照画像を選び直してください", "Reselect the reference images."))
+                match = re.fullmatch(r"(bf16|fp8) ([A-D]{1,4})", str(params["AutoCast SnapRef"]))
+                return gr.update(value="reselect:" + (match[0] if match else ""))
+            return gr.update(value="reset")
+        self.infotext_fields.append((reference_data, restore_refs))
         return controls
 
     def before_process_batch(self, p, enabled=False, *args, **kwargs):

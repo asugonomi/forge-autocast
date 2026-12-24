@@ -49,7 +49,7 @@ def resolve(name, registry):
     return path if path.suffix.lower()==".safetensors" else None
 
 
-def direct(lines, registry=None, *, placed=False):
+def direct(lines, registry=None, *, placed=False, referenced=()):
     """Only a tag in an explicit A/B/... line can create a regional adapter."""
     if len(lines) < (1 if placed else 2):
         return None
@@ -90,7 +90,7 @@ def direct(lines, registry=None, *, placed=False):
                     trigger = ""
                 if trigger:
                     parts = [trigger.strip()]
-        if not parts and not match:
+        if not parts and not match and i not in referenced:
             raise ValueError(tr(f"{label} に識別語か特徴を入力してください。空の欄は削除できます", f"Add a name or trait to {label}, or remove the empty field."))
         fields.append(parts)
         networks_info.append((name, power))

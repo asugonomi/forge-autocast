@@ -42,3 +42,5 @@ git clone https://github.com/asugonomi/forge-autocast.git extensions/forge-autoc
 [ZIPでの導入・言語設定](docs/guide.ja.md#導入方法) · [Hires.fixとADetailer](docs/guide.ja.md#気に入った画像だけ後から拡大する) · [PNGとAPI](docs/guide.ja.md#pngとapi) · [更新・削除](docs/guide.ja.md#更新削除復旧)
 
 [AGPL-3.0-or-later](LICENSE) · [参考論文 FreeFuse](https://arxiv.org/abs/2510.23515) · [設計と参考文献](PROVENANCE.md) · [検証記録](VALIDATION.md)
+
+[SnapRef画像参照の試験版・使い方](docs/snapref.md)（ローカル検証中）
