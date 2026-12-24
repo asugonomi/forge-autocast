@@ -4,6 +4,7 @@ import json
 import threading
 from contextlib import ExitStack
 from functools import partial
+from unittest.mock import patch
 
 import torch
 from PIL import Image
@@ -43,8 +44,31 @@ def split_signed(context, width):
 def signed_projection(value, signs):
     # The extra rows (cue and regional prompts) were encoded independently.
     n = signs.shape[0]
+    # Longer regional rows can pad the shared K/V projection.
+    if signs.size(-2) < value.size(-2):
+        signs = torch.nn.functional.pad(signs, (0, 0, 0, value.size(-2) - signs.size(-2)), value=1)
     main = value[:n] * signs.to(value)
     return main if len(value) == n else torch.cat((main, value[n:]))
+
+
+def _target_blocks(apply, blocks):
+    # Native Tools installs its block wrappers *inside* DenoisePass.run.
+    # Only target calls have a CFG layout. A reference must not initialize
+    # a TeaCache entry or replay a block, even on the first denoise step.
+    originals = [(block, block.forward) for block in blocks]
+
+    def dispatch(plain, target, *args, **kwargs):
+        forward = target if kwargs.get("transformer_options") else plain
+        return forward(*args, **kwargs)
+
+    def guarded(*args, **kwargs):
+        with ExitStack() as scope:
+            for block, plain in originals:
+                if block.forward != plain:
+                    forward = partial(dispatch, plain, block.forward)
+                    scope.enter_context(patch.object(block, "forward", forward))
+            return apply(*args, **kwargs)
+    return guarded
 
 
 class Session:
@@ -88,7 +112,8 @@ class Session:
         opt = kwargs["transformer_options"]
         # SnapRef records references by calling the blocks without a CFG batch.
         # No regional text, target grid, signs or LoRA may enter this stream.
-        if not opt and self.snap:
+        self.recording = self.snap and not opt
+        if self.recording:
             self.row = None
             return
         rows = opt["cond_indices"]
@@ -332,12 +357,20 @@ class Session:
         options = getattr(self.p.sd_model.forge_objects.unet, "model_options", {})
         native = options.get("model_function_wrapper")
         owner = getattr(getattr(native, "func", None), "__self__", None)
-        if type(owner).__name__ != "DenoisePass" or getattr(owner, "blocks", None) is not model.blocks:
+        known = type(owner).__name__ == "DenoisePass" and getattr(owner, "blocks", None) is model.blocks
+        snap = getattr(self, "snap", False)
+        if snap and native and (not known or native.args not in ((), (None,))):
+            raise ValueError(tr("SnapRefと併用できないモデル拡張をオフにしてください",
+                                "Disable the incompatible model wrapper when using SnapRef."))
+        if not known:
             return
+        self.recording = False
         width = model.blocks[0].cross_attn.context_dim
         self.signs = None
 
         def run(apply, params):
+            if snap and (owner.cached or owner.replay):
+                apply = _target_blocks(apply, model.blocks)
             c = params["c"]
             context = c["c_crossattn"]
             if context.shape[-1] == width:
@@ -349,7 +382,7 @@ class Session:
                 self.signs = None
 
         def sign(module, args, value):
-            if self.signs is not None and threading.get_ident() == self.thread:
+            if self.signs is not None and not self.recording and threading.get_ident() == self.thread:
                 return signed_projection(value, self.signs)
 
         for block in model.blocks:
@@ -410,8 +443,6 @@ class Session:
                 if self.snap and not reference:
                     from .snap_bridge import installed
                     installed()
-                if self.snap and options.get("model_function_wrapper"):
-                    raise ValueError(tr("SnapRef使用時はモデルラッパーを無効にしてください", "Disable other model wrappers while using SnapRef."))
                 self.native_signs(stack, model)
                 result = original(*args, **kwargs)
                 if shared.state.interrupted or shared.state.skipped:

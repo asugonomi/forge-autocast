@@ -20,6 +20,40 @@
         return entries;
     }
 
+    // Send at most a 1 MP working copy to Forge. SnapRef encodes 0.4 MP.
+    // Use the browser's oriented image dimensions, including EXIF rotation.
+    async function workingCopy(file) {
+        const source = new Image();
+        const url = URL.createObjectURL(file);
+        try {
+            source.src = url;
+            await source.decode();
+            const w = source.naturalWidth, h = source.naturalHeight;
+            const scale = Math.min(1, 2048 / Math.max(w, h), 1024 / Math.sqrt(w * h));
+            if (scale === 1 && file.size <= 4 * 1024 ** 2) return file;
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+            return await new Promise((resolve, reject) => {
+                canvas.toBlob(result => result ? resolve(result) : reject(), "image/png");
+            });
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    function dataUrl(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = reject;
+            reader.onload = () => resolve(reader.result);
+            reader.readAsDataURL(file);
+        });
+    }
+
     onUiLoaded(() => {
         const app = gradioApp();
         const slot = app.querySelector("#aac_slot");
@@ -56,7 +90,8 @@
         const transport = () => slot.querySelector("#aac_reference_data textarea");
         const options = make(root, "label", "aac-ref-options");
         options.hidden = true;
-        options.append(tr("全員の位置を指定してください　", "Place every marker　"));
+        const placementHint = make(options, "span", "", tr("全員の位置を指定してください　", "Place every marker　"));
+        options.append(tr("参照精度 ", "Precision "));
         const precision = make(options, "select", "");
         for (const kind of ["bf16", "fp8"]) make(precision, "option", "", kind.toUpperCase()).value = kind;
         precision.onchange = sendRefs;
@@ -70,9 +105,10 @@
                 const ref = area._reference;
                 if (!ref?.enabled || !ref.strength) return;
                 if (!ref.image || ref.busy) pending = true;
-                people[letter(i)] = {id:ref.id, strength:ref.strength, image:ref.image};
+                people[letter(i)] = {id:ref.id, mode:ref.mode, strength:ref.strength, image:ref.image};
             });
             options.hidden = !Object.keys(people).length;
+            updateHint();
             delete target.dataset.handled;
             target.value = pending ? "pending" : options.hidden ? "" :
                 JSON.stringify({v:1, precision:precision.value, people});
@@ -80,13 +116,18 @@
         }
 
         function reference(area, state) {
-            const ref = area._reference = state || {id:Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-"), enabled:false, strength:1};
+            const ref = area._reference = state || {id:Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-"), enabled:false, strength:1, mode:"char"};
             const group = make(area.parentElement, "details", "aac-reference");
             const summary = make(group, "summary", "");
             const label = make(group, "label", "");
             const enabled = make(label, "input", "");
             enabled.type = "checkbox";
             label.append(tr(" 画像参照（実験）", " Use image (experimental)"));
+            const mode = make(group, "select", "aac-ref-mode");
+            mode.setAttribute("aria-label", tr("参照モード", "Reference mode"));
+            make(mode, "option", "", tr("キャラ再現", "Character")).value = "char";
+            make(mode, "option", "", tr("画風再現", "Style")).value = "style";
+            mode.value = ref.mode;
             const choose = make(group, "button", "aac-choose");
             const file = make(group, "input", "aac-file");
             file.hidden = true;
@@ -98,22 +139,31 @@
             const power = make(group, "label", "", tr("強度 ", "Strength "));
             const value = make(power, "input", "");
             Object.assign(value, {type:"number",min:"0",max:"2",step:"0.05",value:ref.strength});
-            const clear = make(group, "button", "", tr("画像を削除", "Clear image"));
+            const clear = make(group, "button", "");
             const message = make(group, "span", "");
+            message.setAttribute("role", "status");
+            function caption() {
+                const title = mode.selectedOptions[0].textContent;
+                const status = ref.busy ? tr("読込中", "Loading") :
+                    ref.image ? ref.strength : tr("画像が必要です", "Choose image");
+                summary.textContent = "SnapRef" + (ref.enabled ? " · " + title + " · " + status : "");
+            }
             function show() {
-                summary.textContent = "SnapRef" + (ref.enabled ? " · " + (ref.image ? ref.strength : tr("画像が必要です", "Choose image")) : "");
+                caption();
                 enabled.checked = ref.enabled;
                 choose.textContent = ref.image ? tr("画像を差し替え", "Replace image") : tr("画像を選択", "Choose image");
                 preview.hidden = !ref.image;
-                clear.hidden = !ref.image && !ref.busy;
-                if (ref.image) preview.src = "data:"+ref.type+";base64,"+ref.image;
-                else preview.removeAttribute("src");
+                clear.hidden = !ref.image && !ref.busy && !message.textContent;
+                clear.textContent = ref.image ? tr("画像を削除", "Clear image") : tr("取り消す", "Cancel");
+                if (ref.image && !preview.hasAttribute("src")) preview.src = "data:"+ref.type+";base64,"+ref.image;
+                if (!ref.image) preview.removeAttribute("src");
             }
-            function update() { show(); sendRefs(); }
+            function update() { show(); sendRefs(); publish(); }
+            mode.onchange = () => { ref.mode = mode.value; caption(); sendRefs(); };
             enabled.onchange = () => { ref.enabled = enabled.checked; update(); };
             value.oninput = () => {
                 ref.strength = Math.min(2, Math.max(0, Number(value.value)));
-                summary.textContent = ref.enabled ? "SnapRef · " + ref.strength : "SnapRef";
+                caption();
                 sendRefs();
             };
             value.onchange = () => { value.value = ref.strength; show(); };
@@ -123,24 +173,30 @@
                 message.textContent = file.value = "";
                 update();
             };
-            function load(pic) {
+            async function load(pic) {
                 if (!pic) return;
-                clear.onclick();
+                const job = ref.busy = {};
                 ref.enabled = true;
-                if (!["image/png","image/jpeg","image/webp"].includes(pic.type) || pic.size>4194304) {
-                    message.textContent = tr("4 MB以内のPNG/JPEG/WebPを選択", "Use PNG/JPEG/WebP up to 4 MB");
-                    update(); return;
-                }
-                const reader = ref.busy = new FileReader();
+                ref.image = null;
+                message.textContent = file.value = "";
                 update();
-                reader.onloadend = () => {
-                    if (ref.busy !== reader) return;
-                    ref.busy = null;
-                    ref.type = pic.type;
-                    ref.image = reader.result?.split(",")[1];
-                    if (group.isConnected) update();
-                };
-                reader.readAsDataURL(pic);
+                try {
+                    if (!["image/png","image/jpeg","image/webp"].includes(pic.type)) throw new TypeError();
+                    const small = await workingCopy(pic);
+                    if (ref.busy !== job) return;
+                    const url = await dataUrl(small);
+                    if (ref.busy !== job) return;
+                    ref.type = small.type;
+                    ref.image = url.split(",")[1];
+                } catch {
+                    if (ref.busy !== job) return;
+                    message.textContent = tr("PNG・JPEG・WebPの静止画を選び直してください", "Choose a still PNG, JPEG or WebP.");
+                } finally {
+                    if (ref.busy === job) {
+                        ref.busy = null;
+                        if (group.isConnected) update();
+                    }
+                }
             }
             file.onchange = () => load(file.files[0]);
             group.ondragover = e => { e.preventDefault(); e.stopPropagation(); };
@@ -197,6 +253,7 @@
                 const label = row.querySelector(".aac-letter");
                 const del = row.querySelector(".aac-remove");
                 area.id = "aac_prompt_" + key;
+                row.querySelector(".aac-ref-mode").setAttribute("aria-label", key+tr(" の参照モード", " reference mode"));
                 row.querySelector(".aac-reference").hidden = i >= 4 && !area._reference.enabled;
                 area.setAttribute("aria-label", key+tr(" のプロンプト", " prompt"));
                 area.placeholder = [tr("<lora:名前:1>, red coat", "<lora:name:1>, red coat"), "short blonde hair, blue jacket"][i] || tr("キャラクターや小物のタグ", "Character or object tags");
@@ -213,7 +270,13 @@
             if (removed) undo.textContent = letter(removed.at) + tr(" の削除を戻す", " · Undo removal");
         }
 
+        function updateHint() {
+            placementHint.hidden = !boxes().slice(1).some(area =>
+                area.value.trim() || (area._reference.enabled && area._reference.strength));
+        }
+
         function publish() {
+            updateHint();
             const lines = [];
             const fields = boxes();
             let gap = "", warning = "";
@@ -358,11 +421,12 @@
         function sync() {
             const target = transport();
             const area = field();
-            if (target && /^(reset$|reselect:)/.test(target.value) && target.value !== target.dataset.handled) {
+            const markerOnly = target?.value === "reset:one";
+            if (target && /^(reset(?::one)?$|reselect:)/.test(target.value) && target.value !== target.dataset.handled) {
                 target.dataset.handled = target.value;
                 previous = undefined;
-                if (target.value === "reset") { target.value = ""; updateInput(target); }
-            } else if (target && !/^(reset$|reselect:)/.test(target.value)) {
+                if (markerOnly || target.value === "reset") { target.value = ""; updateInput(target); }
+            } else if (target && !/^(reset(?::one)?$|reselect:)/.test(target.value)) {
                 delete target.dataset.handled;
             }
             if (!area || area.value === previous) return;
@@ -372,22 +436,27 @@
                 previous = undefined;
                 return;
             }
-            const restore = /^reselect:(bf16|fp8) ([A-D]{1,4})$/.exec(target?.value);
+            const restore = /^reselect:(bf16|fp8) ([A-D]{1,4})(?: style=([A-D]{1,4}))?(?: strength=([0-9.e+\/-]{1,100}))?$/.exec(target?.value);
             if (target?.value && !target.value.startsWith("reselect:")) {
                 target.value = "";
                 updateInput(target);
             }
             options.hidden = true;
             previous = area.value;
-            fill(entries, entries.size ? Math.max(...entries.keys())+1 : 2);
+            fill(entries, entries.size ? Math.max(...entries.keys())+1 : markerOnly ? 1 : 2);
             if (restore) {
                 precision.value = restore[1];
-                for (const key of restore[2]) {
+                const weights = restore[4]?.split("/").map(Number);
+                for (const [i, key] of Array.from(restore[2]).entries()) {
                     const area = boxes()[index(key)];
                     if (!area) continue;
                     if (area.value === ",") area.value = "";
                     const group = area.parentElement.querySelector(".aac-reference");
                     group.open = true;
+                    const ref = area._reference;
+                    ref.mode = group.querySelector(".aac-ref-mode").value = restore[3]?.includes(key) ? "style" : "char";
+                    ref.strength = weights?.[i] ?? 1;
+                    group.querySelector('input[type="number"]').value = ref.strength;
                     group.querySelector('input[type="checkbox"]').click();
                 }
             }

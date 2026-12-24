@@ -12,6 +12,36 @@ SETTINGS = "AutoCast Settings"
 REGIONS = "AutoCast Regions"
 
 
+def reference_record(precision, rows):
+    letters = "".join(chr(65 + r.index) for r in rows)
+    styles = "".join(chr(65 + r.index) for r in rows if r.mode == "style")
+    label = f"{precision} {letters}"
+    if styles:
+        label += f" style={styles}"
+    if any(r.weight != 1 for r in rows):
+        label += " strength=" + "/".join(str(r.weight) for r in rows)
+    return label
+
+
+def reference_settings(params):
+    # Original v1 labels such as "bf16 AC" mean character at strength 1.
+    value = str(params.get("AutoCast SnapRef", ""))
+    match = re.fullmatch(r"(bf16|fp8) ([A-D]{1,4})(?: style=([A-D]{1,4}))?(?: strength=([0-9.e+/\-]{1,100}))?", value)
+    if not match or len(set(match[2])) != len(match[2]):
+        return None
+    styles = match[3] or ""
+    if len(set(styles)) != len(styles) or set(styles) - set(match[2]):
+        return None
+    if match[4]:
+        try:
+            weights = list(map(float, match[4].split("/")))
+        except ValueError:
+            return None
+        if len(weights) != len(match[2]) or not all(0 < w <= 2 for w in weights):
+            return None
+    return match
+
+
 def record(cfg):
     show, step, smooth, debug, observe = cfg["options"]
     options = dict(v=1, step=int(step), smooth=int(smooth), mask=bool(show), debug=bool(debug),
@@ -83,7 +113,7 @@ def decode(params, *, editor=False):
         raise ValueError(tr("推定ステップか境界の値が範囲外です", "Estimation step or edge smoothing is out of range."))
     manual = "manual" in data
     entries = parse_lines(lines, 2 if manual else None, allow_lora=not manual)
-    refs = re.fullmatch(r"(bf16|fp8) ([A-D]{1,4})", str(params.get("AutoCast SnapRef", "")))
+    refs = reference_settings(params)
     if refs and not manual:
         entries.extend([""] * (ord(max(refs[2])) - 64 - len(entries)))
         # A comma stands for an empty tag list. It never becomes a text token,
@@ -92,8 +122,9 @@ def decode(params, *, editor=False):
             i = ord(key) - 65
             entries[i] = entries[i] or ","
         lines = "\n".join(chr(65+i) + ": " + line for i, line in enumerate(entries))
-    points = placement.parse(data.get("points", {}), len(entries))
-    if not manual and (len(entries) < (1 if points else 2) or not all(entries)):
+    points = placement.parse(data.get("points", {}), max(1, len(entries)))
+    marker_only = points and not placement.item_ids(points)
+    if not manual and ((not entries and not marker_only) or not all(entries)):
         raise ValueError(tr("人物別の行が不足しています", "Missing individual prompt rows."))
     result = {0: True, 7: data.get("mask", False), 8: step, 9: smooth, 10: data.get("debug", False),
               11: data.get("observe", False), 12: MANUAL if manual else DIRECT,

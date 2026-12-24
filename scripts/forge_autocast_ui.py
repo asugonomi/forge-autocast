@@ -66,31 +66,26 @@ def prepare(p, args):
         from forge_autocast.references import decode
         precision, rows = decode(args[19])
         if rows:
-            if mode != DIRECT or args[10] or args[14]:
-                raise ValueError(tr("人物別入力を選び、観測のみ・顔位置での再生成をオフにしてください",
-                                    "Use individual prompts. Disable observe-only and face regeneration."))
-            for script in p.scripts.ordered_scripts("postprocess_image"):
-                if script.title().casefold() == "adetailer":
-                    detail_args = p.script_args[script.args_from:script.args_to]
-                    if detail_args and detail_args[0]:
-                        raise ValueError(tr("人物別参照の使用時はADetailerをオフにしてください",
-                                            "Disable ADetailer for per-person references."))
+            if mode != DIRECT or args[10]:
+                raise ValueError(tr("人物別入力を選び、観測のみをオフにしてください",
+                                    "Use individual prompts and turn off observe-only."))
             refs = (precision, rows)
             indices = {r.index for r in rows}
     if mode == DIRECT:
         lines = regional.parse_lines(text, allow_lora=True)
         if refs:
             lines.extend([""] * (max(indices)+1-len(lines)))
-        points = placement.parse(raw, len(lines))
+        points = placement.parse(raw, max(1, len(lines)))
+        if not lines and points and not placement.item_ids(points):
+            # A lone marker can steer the subject described in the main prompt.
+            lines = [""]
         if refs:
-            if len(lines) > 4 or len(points) != len(lines) or placement.item_ids(points):
-                raise ValueError(tr("画像参照は1〜4人の実験機能です。全員の位置を指定し、物体を外してください",
-                                    "Experimental references require markers for all 1–4 people and no objects."))
-            p.extra_generation_params["AutoCast SnapRef"] = precision + " " + "".join(chr(65+i) for i in sorted(indices))
+            if len(lines) > 4 or (len(lines) > 1 and len(points) != len(lines)) or placement.item_ids(points):
+                raise ValueError(tr("画像参照は1〜4人用です。2人以上では全員の位置を指定し、物体を外してください",
+                                    "Use 1–4 people and no objects. With multiple people, place every marker."))
+            p.extra_generation_params["AutoCast SnapRef"] = infotext.reference_record(precision, rows)
         plan = direct(lines, placed=bool(points), referenced=indices)
         if plan is None:
-            if lines:
-                warn(tr("共通欄のみで生成します。1人分のタグを使うには「位置を指定」で印を動かしてください", "Only the main prompt will be used. To use a single entry, enable placement and move its marker."))
             return None
         pair, paths, ids, descriptions = plan
     elif mode == MANUAL:
@@ -127,6 +122,9 @@ def prepare(p, args):
     if faces and people < 2:
         warn(tr("顔位置での再生成は人物が2人以上のときだけ実行します", "Face-guided regeneration requires at least two people."))
         faces = False
+    if refs and faces:
+        raise ValueError(tr("画像参照時は顔位置での再生成をオフにしてください",
+                            "Turn off face-guided regeneration when using image references."))
     if faces and people > 4:
         raise ValueError(tr("顔位置での再生成は2〜4人で使用してください", "Use face-guided regeneration with two to four people."))
     if p.enable_hr:
@@ -152,7 +150,11 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
     if check_count and ((people != 1 and re.search(r"\bsolo\b", prompt, re.I))
                         or (counts and sum(map(int, counts)) != people)):
         warn(tr(f"人物は{people}人です。人数指定を確認してください", f"Check the person count in your main prompt. AutoCast has {people} people."))
-    if not cfg.get("refs"):
+    # One unplaced subject owns the full canvas. Avoid multi-person
+    # token matching, including when the only input is a marker.
+    single = len(words) == 1
+    match_tokens = not cfg.get("refs") and (not single or bool(cfg.get("points") and words[0]))
+    if match_tokens:
         try:
             return token_prompt(cfg, before, engine, steps)
         except Unroutable:
@@ -160,7 +162,7 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
                 raise
 
     descriptions = cfg["descriptions"]
-    candidate = regional.alternate(pair, descriptions, engine) if descriptions and not cfg.get("refs") else None
+    candidate = regional.alternate(pair, descriptions, engine) if descriptions and match_tokens else None
     if candidate:
         # Validate again with the scheduled common prompt before committing changes.
         retry = dict(cfg, pair=candidate[0], descriptions=candidate[1])
@@ -172,11 +174,12 @@ def plan_prompt(p, cfg, before, steps, check_count=True):
             cfg.update(retry)
             return result
 
-    regions = regional.texts(before, words, descriptions) if descriptions else []
+    has_local = not single or any(words) or any(descriptions or ()) or any(cfg["paths"])
+    regions = regional.texts(before, words, descriptions) if descriptions and has_local else []
     cfg.update(spatial=True, hits=[], local_hits=[], prompt=before,
                regions=[scheduled(text, steps) for text in regions])
     if not cfg.get("hires"):
-        if not cfg.get("refs"):
+        if not cfg.get("refs") and not single:
             print(tr("[AutoCast] 固有の識別語がないため位置と入力順で分離します", "[AutoCast] No distinct tokens. Using placement and field order."))
         p.extra_generation_params["AutoCast Routing"] = "spatial"
     return [before]
@@ -325,9 +328,11 @@ class ForgeAutoCast(scripts.Script):
         def restore_refs(params):
             if params.get("AutoCast SnapRef"):
                 warn(tr("参照画像を選び直してください", "Reselect the reference images."))
-                match = re.fullmatch(r"(bf16|fp8) ([A-D]{1,4})", str(params["AutoCast SnapRef"]))
+                match = infotext.reference_settings(params)
                 return gr.update(value="reselect:" + (match[0] if match else ""))
-            return gr.update(value="reset")
+            values = params.get("_aac_values", {})
+            marker = isinstance(values, dict) and values.get(18) and not values.get(14)
+            return gr.update(value="reset:one" if marker else "reset")
         self.infotext_fields.append((reference_data, restore_refs))
         return controls
 

@@ -51,7 +51,7 @@ def resolve(name, registry):
 
 def direct(lines, registry=None, *, placed=False, referenced=()):
     """Only a tag in an explicit A/B/... line can create a regional adapter."""
-    if len(lines) < (1 if placed else 2):
+    if not lines:
         return None
     fields, networks_info, paths, ids = [], [], [], []
     for i, line in enumerate(lines):
@@ -90,7 +90,8 @@ def direct(lines, registry=None, *, placed=False, referenced=()):
                     trigger = ""
                 if trigger:
                     parts = [trigger.strip()]
-        if not parts and not match and i not in referenced:
+        position_only = placed and len(lines) == 1 and not line.strip()
+        if not parts and not match and i not in referenced and not position_only:
             raise ValueError(tr(f"{label} に識別語か特徴を入力してください。空の欄は削除できます", f"Add a name or trait to {label}, or remove the empty field."))
         fields.append(parts)
         networks_info.append((name, power))

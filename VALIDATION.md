@@ -32,7 +32,21 @@ Forge Neo 2.33の隔離環境で、Anima系の40ブロックモデル、GPU乱�
 
 生成結果はモデル、シード、構図、各人物の識別語に依存します。複数バッチ、複数回生成、標準のAnima参照、Refiner、別モデルによる拡大は対象外です。テスト画像、デバッグ記録、モデルや利用者の設定は含まれていません。
 
-## SnapRef v3 — isolated local experiment
+## SnapRef modes and one-person placement
+
+Forge Neo 2.33の検証専用コピー。変更前は `0643799`。Anima Base v1.0、28層、RTX 4070 Ti SUPER 16 GB、ER SDE / Simple、CFG 4、バッチ1。基本条件は832×640、12ステップ、135811～135815。人物も参照画像も検証用に用意しました。以下は旧版の実験記録を更新する範囲です。
+
+- 変更前153件、変更後161件の自動テスト。比較元と開発途中の実行を含め、APIで104枚、英語UIで2枚を生成。入力不備・組み合わせ制限・中断を含む12件の停止も確認しました。
+- 配置なしの1人で、公式パネル単体とAutoCastのキャラ再現・画風再現がそれぞれRGBバイト一致。Anima Native Toolsを有効にした人物タグ付きでも公式パネルと一致。従来の配置ありキャラ参照1人・2人、途中中断後の2人、参照を外した後のAだけの出力も各対照と一致しました。
+- 5つの背景をシードごとに変更し、各組内ではモードだけを変更。キャラ再現では5/5で赤紫の髪と赤いコートが残り、画風再現では5/5で別の髪色・衣装になりました。画風の類似度を数値評価した結果ではありません。画像なし・共通欄のみでAの横位置を20％と80％に変えた比較では、5/5組で人物が指定側に移動しました。体勢や背景も変わります。
+- 4人のFP8混在例は832×640で3人になり眼鏡が移動。解像度だけを1280×768に変更すると4人になりました。別途、横並びと集合写真を指定した1280×768・24ステップでは5/5で4人。人数や服の再現を保証するものではありません。
+- 2人のHires.fix（1.25倍、AnimeSharpV4 Fast、30＋12ステップ、デノイズ0.3）とADetailer 25.3.0の顔補正を併用。キャラ2人で26.1秒、Bだけ画風で23.8秒。いずれもTeaCache 0.2で5回省略、Layer Replay 3回、NegPiP有効、顔の割当はA / B。顔補正には個別プロンプトと該当LoRAを渡し、参照画像は再注入しません。
+- ブラウザーとAPIで大きなPNG（4608×5376）、JPEG（6144×7168）、WebP（4608×2304）を確認。日本語と英語の実画面で画像選択・ドロップ・差し替え・配置を確認。PNG Infoで位置だけの1人、画像だけの1人、強度0.65の画風、3人のモード混在を復元。画像やIDは保存しません。
+- 1人のキャラ／画風の5組でAPI時間中央値7.27／7.19秒、PyTorchの最大割当量5.89／5.71 GiB。測定に他の処理やモデルの移動を含み、性能差の判定には使いません。40層や他の高速化拡張は未検証です。
+
+Single-subject Character and Style each matched the standalone SnapRef panel pixel for pixel in the tested unplaced case. Markers moved a single subject to the intended side in five paired comparisons. Four references produced only three people in one small-canvas test. The same seed at 1280×768 produced four. Hires.fix and ADetailer used both matched prompts. These results apply to the listed 28-block setup.
+
+## SnapRef v3 — initial isolated experiment
 
 2026-12-24 指示書。基点 a328c5e。Forge Neoの独立テストコピー、Anima Base v1.0 (c73d1385)、28 blocks、RTX 4070 Ti SUPER 16 GB、BF16 UNet、PyTorch attention、Euler / Simple、12 steps、CFG 4.5、distilled CFG 3.5、1152×896。参照は自作4枚、各768×896、最大0.4 MPに縮小。[方式・対応版・再現方法](docs/snapref.md)。
 

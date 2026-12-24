@@ -37,7 +37,9 @@ class ExplicitInput(unittest.TestCase):
 
     def test_bypass(self):
         self.assertIsNone(self.plan(""))
-        self.assertIsNone(self.plan("A: <lora:missing:1>, character"))
+        with self.assertRaises(ValueError):
+            self.plan("A: <lora:missing:1>, character")
+        self.assertEqual(self.plan("A: <lora:one:0.7>, alpha")[0], ["one", .7, "alpha"])
 
     def test_validation(self):
         for text in ("B: red", "A: red\nC: yellow",

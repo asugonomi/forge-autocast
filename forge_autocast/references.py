@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import math
 import re
 from dataclasses import dataclass
 
@@ -18,13 +19,35 @@ class Reference:
     uid: str
     weight: float
     image: Image.Image
+    mode: str = "char"
+
+
+def _picture(blob):
+    # Web clients normally downsample first. API clients may send the original.
+    # Keep Pillow's decompression-bomb checks, and release each full decode
+    # before loading the next subject. SnapRef then encodes at 0.4 MP.
+    with Image.open(io.BytesIO(blob), formats=["PNG", "JPEG", "WEBP"]) as im:
+        if getattr(im, "is_animated", False):
+            raise ValueError
+        scale = min(1., 2048 / max(im.size), math.sqrt(1024**2 / (im.width * im.height)))
+        if scale < 1:
+            im.thumbnail(tuple(max(1, round(s * scale)) for s in im.size), Image.Resampling.LANCZOS)
+        return ImageOps.exif_transpose(im).convert("RGB")
 
 
 def decode(raw):
-    bad = tr("参照画像を再選択してください（PNG/JPEG/WebP、各4 MB・4096px以内）",
-             "Reselect references (PNG/JPEG/WebP, up to 4 MB and 4096 px each).")
-    if not isinstance(raw, str) or len(raw) > 22_500_000:
+    bad = tr("静止画のPNG・JPEG・WebPを選び直してください",
+             "Reselect a still PNG, JPEG or WebP image.")
+    # Aggregate wire-size limit for untrusted API requests, not an upload
+    # resolution restriction. The browser sends only compact previews.
+    if isinstance(raw, str) and len(raw) > 128 * 1024**2:
+        raise ValueError(tr("参照データが大きすぎます。画像を縮小して再送してください",
+                            "Reduce the combined image payload before retrying."))
+    if not isinstance(raw, str):
         raise ValueError(bad)
+    if raw == "pending" or raw.startswith("reselect:"):
+        raise ValueError(tr("SnapRefで参照画像を選択し、読み込み完了後に生成してください",
+                            "Select an image for each active SnapRef field and wait for it to load."))
     try:
         data = json.loads(raw, object_pairs_hook=unique_pairs)
         if (not isinstance(data, dict) or data.get("v") != 1 or
@@ -43,16 +66,16 @@ def decode(raw):
             uid = entry.get("id", key)
             if not isinstance(uid, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", uid) or any(r.uid == uid for r in rows):
                 raise ValueError
-            blob = base64.b64decode(entry["image"], validate=True)
-            if len(blob) > 4_194_304:
+            mode = entry.get("mode", "char")
+            if not isinstance(mode, str) or mode.lower() not in ("char", "character", "style"):
+                bad = tr(f"{key} の参照モードは char または style を指定してください",
+                         f"Use char or style for the reference mode in {key}.")
                 raise ValueError
-            with Image.open(io.BytesIO(blob), formats=["PNG", "JPEG", "WEBP"]) as im:
-                if min(im.size) < 32 or max(im.size) > 4096 or im.width*im.height > 9_000_000 or im.is_animated:
-                    raise ValueError
-                image = ImageOps.exif_transpose(im).convert("RGB")
-            rows.append(Reference(ord(key)-65, uid, float(weight), image))
+            mode = "style" if mode.lower() == "style" else "char"
+            image = _picture(base64.b64decode(entry["image"], validate=True))
+            rows.append(Reference(ord(key)-65, uid, float(weight), image, mode))
         return data.get("precision", "bf16"), rows
-    except (TypeError, ValueError, KeyError, RecursionError, OSError, Image.DecompressionBombError) as exc:
+    except (TypeError, ValueError, KeyError, RecursionError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError(bad) from exc
 
 

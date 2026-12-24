@@ -49,7 +49,7 @@ def attach(stack, owner, payload):
     opts = original.model_options
     if "snapref_forge" in opts.get("transformer_options", {}) or shared.opts.anima_do_reference:
         raise ValueError(tr("公式SnapRefとAnimaの参照をオフにしてください", "Disable the SnapRef panel and Anima Reference."))
-    if opts.get("model_function_wrapper") or any(k.endswith(".self_attn.forward") for k in original.object_patches):
+    if any(k.endswith(".self_attn.forward") for k in original.object_patches):
         raise ValueError(tr("参照と競合するモデル拡張をオフにしてください", "Disable conflicting model wrappers."))
     core, api = installed()
     precision, rows = payload
@@ -60,10 +60,15 @@ def attach(stack, owner, payload):
     stat = path.stat()
     verify(path, stat.st_size, stat.st_mtime_ns)
     adapter = core.Adapter(path)
-    adapter.check_mode("char", filename)
+    modes = [r.mode for r in rows]
+    for mode in dict.fromkeys(modes):
+        adapter.check_mode(mode, filename)
     latents = [api.encode_image(r.image, objects.vae, .4) for r in rows]
     context = model.get_learned_conditioning(SdConditioning([""], is_negative_prompt=True))[0]
     indices = [r.index for r in rows]
+    # A single unplaced subject owns the entire image. Use the official
+    # attention directly (including its numerical and device fallbacks).
+    whole = len(owner.config["paths"]) == 1 and not owner.config.get("points")
 
     class Local(api.Session):
         masks = None
@@ -82,6 +87,9 @@ def attach(stack, owner, payload):
                     return native(x, context, rope_emb=rope_emb, transformer_options=transformer_options)
                 if self.rows != [owner.row] or owner.mask is None:
                     raise ValueError("AutoCast: SnapRef CFG or layout mismatch")
+                if whole:
+                    self.calls += 1
+                    return native(x, context, rope_emb=rope_emb, transformer_options=transformer_options)
                 q, k, v = attn.compute_qkv(x, context, rope_emb=rope_emb)
                 if self.masks is None:
                     self.masks = gates(owner.mask, indices, q.size(1))
@@ -94,7 +102,7 @@ def attach(stack, owner, payload):
                 return attn.output_dropout(attn.output_proj(out))
             return apply
 
-    session = Local(adapter, latents, context, "char", [r.weight for r in rows])
+    session = Local(adapter, latents, context, modes, [r.weight for r in rows])
     patched = session.patch(original)
     def release():
         session.clear()

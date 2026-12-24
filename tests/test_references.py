@@ -37,6 +37,66 @@ class References(unittest.TestCase):
             with self.subTest(raw=raw[:25]), self.assertRaises(ValueError):
                 decode(raw)
 
+    def test_modes_and_png_round_trip(self):
+        precision, rows = decode(payload(
+            A={"image": picture(), "id": "omitted", "strength": .7},
+            B={"image": picture(), "mode": "Style", "strength": 1.25},
+            C={"image": picture(), "mode": "character"}))
+        self.assertEqual([r.mode for r in rows], ["char", "style", "char"])
+        label = infotext.reference_record(precision, rows)
+        self.assertEqual(label, "bf16 ABC style=B strength=0.7/1.25/1.0")
+        meta = {infotext.SETTINGS: '{"v":1}', "AutoCast SnapRef": label}
+        self.assertEqual(infotext.reference_settings(meta).groups(), ("bf16","ABC","B","0.7/1.25/1.0"))
+        self.assertEqual(infotext.decode(meta)[14], "A: ,\nB: ,\nC: ,")
+        self.assertNotIn("omitted", label)
+        for bad in ("fp8 AA", "fp8 AB style=AA", "fp8 AB style=C", "bf16 AB strength=1", "bf16 A strength=2.1",
+                    "bf16 A strength=0", "bf16 A strength=1e900", "fp8 B strength=../"):
+            self.assertIsNone(infotext.reference_settings({"AutoCast SnapRef": bad}))
+        for mode in (1, False, "mix", "unknown", None):
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                decode(payload(A={"image":picture(), "mode":mode}))
+
+    def test_single_reference_without_point(self):
+        meta = {infotext.SETTINGS: '{"v":1}', "AutoCast SnapRef": "fp8 A style=A"}
+        fields = infotext.decode(meta)
+        self.assertEqual(fields[14], "A: ,")
+        self.assertFalse(fields[18])
+        with self.assertRaises(ValueError):
+            direct([","], placed=True)
+        self.assertEqual(direct([","], referenced={0})[0][2], "")
+
+    def test_large_source_downsample_and_orientation(self):
+        buf = io.BytesIO()
+        im = Image.new("RGB", (5100, 2040), "blue")
+        exif = Image.Exif()
+        exif[274] = 6
+        im.save(buf, "JPEG", exif=exif)
+        _, rows = decode(payload(A={"image": base64.b64encode(buf.getvalue()).decode()}))
+        result = rows[0].image
+        self.assertAlmostEqual(result.width/result.height, .4, places=2)
+        self.assertLessEqual(max(result.size), 2048)
+        self.assertEqual(result.mode, "RGB")
+
+    def test_large_file_and_small_reference(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (1536, 1024)).save(buf, "PNG", compress_level=0)
+        self.assertGreater(len(buf.getvalue()), 4 * 1024**2)
+        _, rows = decode(payload(A={"image": base64.b64encode(buf.getvalue()).decode()}))
+        result = rows[0].image
+        self.assertLess(result.width, 1536)
+        self.assertAlmostEqual(result.width/result.height, 1.5, places=2)
+        buf = io.BytesIO()
+        Image.new("RGB", (24, 32)).save(buf, "PNG")
+        _, rows = decode(payload(A={"image": base64.b64encode(buf.getvalue()).decode()}))
+        self.assertEqual(rows[0].image.size, (24,32))
+
+    def test_reject_animation(self):
+        buf = io.BytesIO()
+        im = Image.new("RGB", (80, 80))
+        im.save(buf, "PNG", save_all=True, append_images=[Image.new("RGB", im.size, "red")])
+        with self.assertRaises(ValueError):
+            decode(payload(A={"image": base64.b64encode(buf.getvalue()).decode()}))
+
     def test_zero_skips_decode(self):
         with patch("PIL.Image.open", side_effect=AssertionError):
             self.assertEqual(decode(payload(A={"strength":0})), ("bf16", []))
@@ -56,6 +116,8 @@ class References(unittest.TestCase):
         self.assertEqual(identity("red"),identity("red"))
         self.assertNotEqual(identity("blue"),identity("red"))
         self.assertNotEqual(identity("blue"),hires.signature(cfg))
+        style = decode(payload(A={"image":picture("blue"), "mode":"style"}))
+        self.assertNotEqual(identity("blue"), hires.signature(dict(cfg, refs=style)))
 
     def test_reselect(self):
         info = {"AutoCast Settings":json.dumps({"v":1, "points":{"A":[1,2],"B":[4,2]}}),

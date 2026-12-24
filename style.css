@@ -157,13 +157,15 @@ dialog.aac-picker header :focus-visible { outline:2px solid var(--color-accent,#
 #aac_fields .aac-reference { margin-top: 3px; font-size: var(--text-sm); }
 #aac_fields .aac-reference summary { cursor: pointer; color: var(--body-text-color); }
 #aac_fields .aac-reference[open] { padding-bottom: 5px; }
-#aac_fields .aac-reference :is(label, input, button) { margin: 4px 6px 2px 0; }
+#aac_fields .aac-reference :is(label, input, button, select) { margin: 4px 6px 2px 0; }
 #aac_fields .aac-reference img { max-width: 100%; max-height: 120px; object-fit: contain; }
-#aac_fields .aac-reference input[type=checkbox] { appearance: auto; vertical-align: middle; }
+#aac_fields .aac-reference input[type=checkbox] { appearance: auto; margin: 0; }
 #aac_fields .aac-reference button { cursor: pointer; color: var(--link-text-color); }
 #aac_fields .aac-reference input[type=number] { width: 5em; }
 #aac_fields .aac-ref-options { font-size: var(--text-sm); }
-#aac_fields :is(.aac-ref-options select,.aac-reference input[type=number]) {
+#aac_fields :is(.aac-ref-options, .aac-reference) select { appearance: auto; cursor: pointer; }
+#aac_fields .aac-reference label { display: inline-flex; align-items: center; white-space: nowrap; gap: 3px; }
+#aac_fields :is(.aac-ref-options select,.aac-reference select,.aac-reference input[type=number]) {
   padding: 3px; color: inherit; background: var(--input-background-fill);
   border: 1px solid var(--border-color-primary); border-radius: var(--radius-sm);
 }

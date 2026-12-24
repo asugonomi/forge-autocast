@@ -49,12 +49,17 @@ class PointInputs(unittest.TestCase):
         self.assertEqual(json.loads(values[19]), pts)
         self.assertEqual(placement.item_ids(placement.parse(values[19],2)),{1})
 
-    def test_single_only_when_placed(self):
-        self.assertIsNone(direct(["white cat, sitting"]))
+    def test_single_with_or_without_marker(self):
         result = direct(["white cat, sitting"], placed=True)
+        self.assertEqual(result, direct(["white cat, sitting"]))
         self.assertEqual(result[0][2], "white cat")
         self.assertEqual(result[3], ["sitting"])
         self.assertIsNone(direct([], placed=True))
+        self.assertEqual(direct([""], placed=True)[3], [""])
+        with self.assertRaises(ValueError):
+            direct([""])
+        with self.assertRaises(ValueError):
+            direct(["", "blue"], placed=True)
 
     def test_png(self):
         cfg = dict(options=[False,2,2,True,False], mode=DIRECT, faces=False, lines=["white cat"],

@@ -23,6 +23,19 @@ class PngInfo(unittest.TestCase):
         self.assertTrue(recovered[15])
         self.assertTrue(recovered[0])
 
+    def test_single_and_marker_only(self):
+        solo = dict(self.config(), lines=["red"], raw_lines="A: red", faces=False)
+        values = decode(record(solo))
+        self.assertEqual(values[14], "A: red")
+        self.assertFalse(values[18])
+        marker = dict(solo, lines=[""], raw_lines="", points={"A":[1.5, 2.5]})
+        values = decode(record(marker))
+        self.assertEqual(values[14], "")
+        self.assertTrue(values[18])
+        self.assertEqual(json.loads(values[19]), marker["points"])
+        with self.assertRaises(ValueError):
+            decode({SETTINGS: '{"v":1}'})
+
     def test_refine_and_detail_are_independent(self):
         for refine in (False, True):
             for detail in (False, True):
