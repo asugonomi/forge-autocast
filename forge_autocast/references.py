@@ -13,6 +13,11 @@ from .language import tr
 from .placement import unique_pairs
 
 
+# Normalize UI and API spellings to the adapter's native mode identifiers.
+_MODES = {"char": "char", "character": "char", "style": "style",
+          "cs": "cs", "both": "cs", "character & style": "cs"}
+
+
 @dataclass(frozen=True)
 class Reference:
     index: int
@@ -66,12 +71,12 @@ def decode(raw):
             uid = entry.get("id", key)
             if not isinstance(uid, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", uid) or any(r.uid == uid for r in rows):
                 raise ValueError
-            mode = entry.get("mode", "char")
-            if not isinstance(mode, str) or mode.lower() not in ("char", "character", "style"):
-                bad = tr(f"{key} の参照モードは char または style を指定してください",
-                         f"Use char or style for the reference mode in {key}.")
+            name = entry.get("mode", "char")
+            mode = _MODES.get(name.strip().lower()) if isinstance(name, str) else None
+            if mode is None:
+                bad = tr(f"{key} の参照モードは char、style、cs のいずれかを指定してください",
+                         f"Use char, style or cs for the reference mode in {key}.")
                 raise ValueError
-            mode = "style" if mode.lower() == "style" else "char"
             image = _picture(base64.b64decode(entry["image"], validate=True))
             rows.append(Reference(ord(key)-65, uid, float(weight), image, mode))
         return data.get("precision", "bf16"), rows

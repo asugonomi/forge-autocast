@@ -46,7 +46,7 @@ class References(unittest.TestCase):
         label = infotext.reference_record(precision, rows)
         self.assertEqual(label, "bf16 ABC style=B strength=0.7/1.25/1.0")
         meta = {infotext.SETTINGS: '{"v":1}', "AutoCast SnapRef": label}
-        self.assertEqual(infotext.reference_settings(meta).groups(), ("bf16","ABC","B","0.7/1.25/1.0"))
+        self.assertEqual(infotext.reference_settings(meta).groups(), ("bf16","ABC","B",None,"0.7/1.25/1.0"))
         self.assertEqual(infotext.decode(meta)[14], "A: ,\nB: ,\nC: ,")
         self.assertNotIn("omitted", label)
         for bad in ("fp8 AA", "fp8 AB style=AA", "fp8 AB style=C", "bf16 AB strength=1", "bf16 A strength=2.1",
@@ -55,6 +55,39 @@ class References(unittest.TestCase):
         for mode in (1, False, "mix", "unknown", None):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 decode(payload(A={"image":picture(), "mode":mode}))
+
+    def test_character_and_style_is_one_reference(self):
+        for mode in ("cs", "both", "Character & Style", "CS"):
+            with self.subTest(mode=mode):
+                precision, rows = decode(payload(A={"image":picture(), "mode":mode, "strength":.8}))
+                self.assertEqual([(r.index, r.mode, r.weight) for r in rows], [(0, "cs", .8)])
+                label = infotext.reference_record(precision, rows)
+                self.assertEqual(label, "bf16 A cs=A strength=0.8")
+                fields = infotext.decode({infotext.SETTINGS:'{"v":1}', "AutoCast SnapRef":label})
+                self.assertEqual(fields[14], "A: ,")
+                self.assertFalse(fields[18])
+                self.assertNotIn(20, fields)
+
+    def test_combined_mode_preserves_per_person_assignments(self):
+        data = json.loads(payload(
+            D={"image":picture(), "mode":"cs", "strength":1.2},
+            A={"image":picture(), "mode":"cs", "strength":.65},
+            B={"image":picture(), "mode":"style"},
+            C={"image":picture()}))
+        data["precision"] = "fp8"
+        precision, rows = decode(json.dumps(data))
+        self.assertEqual([r.mode for r in rows], ["cs", "style", "char", "cs"])
+        label = infotext.reference_record(precision, rows)
+        self.assertEqual(label, "fp8 ABCD style=B cs=AD strength=0.65/1.0/1.0/1.2")
+        match = infotext.reference_settings({"AutoCast SnapRef":label})
+        self.assertEqual((match["style"], match["cs"]), ("B", "AD"))
+        self.assertEqual(match["strength"].split("/"), ["0.65","1.0","1.0","1.2"])
+
+    def test_invalid_combined_assignments(self):
+        for label in ("fp8 A cs=B", "bf16 AB cs=BB", "bf16 AB style=A cs=A",
+                      "bf16 A cs=A cs=A", "bf16 AB cs=A strength=1"):
+            with self.subTest(label=label):
+                self.assertIsNone(infotext.reference_settings({"AutoCast SnapRef":label}))
 
     def test_single_reference_without_point(self):
         meta = {infotext.SETTINGS: '{"v":1}', "AutoCast SnapRef": "fp8 A style=A"}
@@ -100,6 +133,7 @@ class References(unittest.TestCase):
     def test_zero_skips_decode(self):
         with patch("PIL.Image.open", side_effect=AssertionError):
             self.assertEqual(decode(payload(A={"strength":0})), ("bf16", []))
+            self.assertEqual(decode(payload(A={"strength":0, "mode":"cs"})), ("bf16", []))
 
     def test_mixed_input(self):
         _, rows = decode(payload(C={"image":picture(),"id":"one"}, A={"image":picture(),"id":"two"}))
@@ -118,6 +152,10 @@ class References(unittest.TestCase):
         self.assertNotEqual(identity("blue"),hires.signature(cfg))
         style = decode(payload(A={"image":picture("blue"), "mode":"style"}))
         self.assertNotEqual(identity("blue"), hires.signature(dict(cfg, refs=style)))
+        combined = decode(payload(A={"image":picture("blue"), "mode":"cs"}))
+        both_key = hires.signature(dict(cfg, refs=combined))
+        self.assertNotEqual(identity("blue"), both_key)
+        self.assertNotEqual(hires.signature(dict(cfg, refs=style)), both_key)
 
     def test_reselect(self):
         info = {"AutoCast Settings":json.dumps({"v":1, "points":{"A":[1,2],"B":[4,2]}}),

@@ -32,6 +32,15 @@ Forge Neo 2.33の隔離環境で、Anima系の40ブロックモデル、GPU乱�
 
 生成結果はモデル、シード、構図、各人物の識別語に依存します。複数バッチ、複数回生成、標準のAnima参照、Refiner、別モデルによる拡大は対象外です。テスト画像、デバッグ記録、モデルや利用者の設定は含まれていません。
 
+## SnapRef · Character & Style
+
+Forge Neo 2.33、Anima Base v1.0、ER SDE / Simple、CFG 4、832×640、12ステップ。5つの背景でシードを135811〜135815に変え、各組ではモードだけを切り替えました。
+
+- 位置指定なしの1人で「キャラ＋画風」が公式パネルの同じモードとBF16・FP8ともに画素単位で一致。5組とも赤紫の髪と赤いコートが残りました。服の細部や表情には差があり、画風の一致度は数値評価していません。従来の2モードは各5枚とも変更前の `cbd339c` と一致しました。
+- 2人のHires.fixとADetailerの併用、3人・4人のモード混在、日本語・英語の表示、旧版と新版のPNGからのモードと強度の復元を確認。参照画像は再選択が必要です。自動テストは164件通過しました。
+
+For one unplaced subject, Character & Style matched the standalone panel pixel for pixel with both BF16 and FP8 weights. All ten Character and Style regression images matched the previous version. Mixed modes were tested with up to four people.
+
 ## SnapRef modes and one-person placement
 
 Forge Neo 2.33の検証専用コピー。変更前は `0643799`。Anima Base v1.0、28層、RTX 4070 Ti SUPER 16 GB、ER SDE / Simple、CFG 4、バッチ1。基本条件は832×640、12ステップ、135811～135815。人物も参照画像も検証用に用意しました。以下は旧版の実験記録を更新する範囲です。

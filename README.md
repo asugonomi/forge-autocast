@@ -186,6 +186,6 @@ This independent implementation draws on the [FreeFuse paper](https://arxiv.org/
 
 Forge AutoCast is free software under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (SPDX `AGPL-3.0-or-later`). It is distributed without warranty.
 
-[SnapRef setup and limitations](docs/snapref.md) · Choose Character or Style per person. Large images are downsampled automatically. Optional, experimental and off by default. [Third-party terms](THIRD_PARTY_NOTICES.md).
+[SnapRef setup and limitations](docs/snapref.md) · Choose Character, Style or Character & Style per person. Large images are downsampled automatically. Optional, experimental and off by default. [Third-party terms](THIRD_PARTY_NOTICES.md).
 
 [ComfyUI edition (separate installation)](https://github.com/asugonomi/ComfyUI-AutoCast)

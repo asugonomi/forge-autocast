@@ -127,6 +127,7 @@
             mode.setAttribute("aria-label", tr("参照モード", "Reference mode"));
             make(mode, "option", "", tr("キャラ再現", "Character")).value = "char";
             make(mode, "option", "", tr("画風再現", "Style")).value = "style";
+            make(mode, "option", "", tr("キャラ＋画風", "Character & Style")).value = "cs";
             mode.value = ref.mode;
             const choose = make(group, "button", "aac-choose");
             const file = make(group, "input", "aac-file");
@@ -436,7 +437,7 @@
                 previous = undefined;
                 return;
             }
-            const restore = /^reselect:(bf16|fp8) ([A-D]{1,4})(?: style=([A-D]{1,4}))?(?: strength=([0-9.e+\/-]{1,100}))?$/.exec(target?.value);
+            const restore = /^reselect:(bf16|fp8) ([A-D]{1,4})(?: style=(?<style>[A-D]{1,4}))?(?: cs=(?<cs>[A-D]{1,4}))?(?: strength=(?<strength>[0-9.e+\/-]{1,100}))?$/.exec(target?.value);
             if (target?.value && !target.value.startsWith("reselect:")) {
                 target.value = "";
                 updateInput(target);
@@ -446,7 +447,7 @@
             fill(entries, entries.size ? Math.max(...entries.keys())+1 : markerOnly ? 1 : 2);
             if (restore) {
                 precision.value = restore[1];
-                const weights = restore[4]?.split("/").map(Number);
+                const weights = restore.groups.strength?.split("/").map(Number);
                 for (const [i, key] of Array.from(restore[2]).entries()) {
                     const area = boxes()[index(key)];
                     if (!area) continue;
@@ -454,7 +455,8 @@
                     const group = area.parentElement.querySelector(".aac-reference");
                     group.open = true;
                     const ref = area._reference;
-                    ref.mode = group.querySelector(".aac-ref-mode").value = restore[3]?.includes(key) ? "style" : "char";
+                    ref.mode = ["style", "cs"].find(mode => restore.groups[mode]?.includes(key)) || "char";
+                    group.querySelector(".aac-ref-mode").value = ref.mode;
                     ref.strength = weights?.[i] ?? 1;
                     group.querySelector('input[type="number"]').value = ref.strength;
                     group.querySelector('input[type="checkbox"]').click();

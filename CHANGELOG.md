@@ -1,4 +1,9 @@
-# SnapRef modes and one-person placement
+# SnapRef · Character & Style
+
+- 人物別の「キャラ＋画風」で、1枚の参照画像から容姿と画風の両方を反映できます。既定は従来どおり「キャラ再現」です。
+- Select **Character & Style** per person or send `"mode":"cs"` in the reference payload. PNG Info restores each selection. Existing prompts and reference defaults are unchanged.
+
+## SnapRef modes and one-person placement
 
 - 人物ごとにキャラ再現・画風再現を切り替え、大きな参照画像を自動縮小します。1人の入力と位置のみの指定に対応しました。
 - Choose Character or Style per reference. Use A alone or move A with just the main prompt. Large images are downsampled. PNG Info preserves the selection and strength without the image.
